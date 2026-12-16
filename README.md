@@ -4,7 +4,7 @@ A Quran reader web app: Arabic text, translations, transliteration, recitation a
 search, bookmarks, optional Google sign-in (bookmarks and settings on every device, sharing chosen bookmarks with groups), auto-scroll, and offline reading of pages
 already opened. Installable on phones as an app.
 
-Live site: https://erdogan-kuran.netlify.app
+Live site: https://kurani-kerim.netlify.app
 
 ## Files
 - `index.html` - the whole app (HTML, styles and script in one file)
