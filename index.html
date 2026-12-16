@@ -353,6 +353,10 @@ body.menu #toast{bottom:auto;top:72px}
 .pk .rn{flex:none}
 #vmWho{margin:0 0 8px;font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
 #vmWho[hidden]{display:none}
+.claim{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:13px;font-weight:600;margin-inline-end:2px}
+.claim:hover{border-color:var(--head)}
+.hint{font-size:13px;color:var(--mute);padding:0 8px 8px;margin:0;line-height:1.5}
+.hint .claim{margin-top:6px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 6px 8px}
 .chip{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:14px}
 .chip.on{border-color:var(--head);box-shadow:inset 0 0 0 1px var(--head);font-weight:600}
@@ -517,6 +521,9 @@ const L = {
     your_name: 'Your name', name_ph: 'Shown next to your bookmarks', name_saved: 'Name saved',
     name_needed: 'Add your name first, so everyone can see whose bookmarks are whose',
     all_people: n => `All (${n})`, others_bm: x => `Removed ${x}'s bookmark`,
+    mine: 'Mine', claim_aria: r => `Mark bookmark ${r} as yours`, claimed: 'Marked as yours',
+    unknown_hint: 'Bookmarks marked Someone were made before names were added. Tap Mine on the ones you made.',
+    name_prompt: 'Add your name so everyone in the list can see whose bookmarks are whose.', add_name: 'Add your name',
     ios_chrome_tip: 'In Chrome on iPhone or iPad: tap the Share button in the address bar, scroll down to Add to Home Screen, then tap Add.',
   },
   tr: {
@@ -589,6 +596,9 @@ const L = {
     your_name: 'Adınız', name_ph: 'Yer imlerinizin yanında görünür', name_saved: 'Ad kaydedildi',
     name_needed: 'Önce adınızı yazın, böylece yer imlerinin kime ait olduğu görünsün',
     all_people: n => `Tümü (${n})`, others_bm: x => `${x} adlı kişinin yer imi kaldırıldı`,
+    mine: 'Benim', claim_aria: r => `${r} yer imini sizin olarak işaretle`, claimed: 'Sizin olarak işaretlendi',
+    unknown_hint: "Biri olarak görünen yer imleri, adlar eklenmeden önce eklendi. Sizin eklediklerinizde Benim'e dokunun.",
+    name_prompt: 'Listedeki herkes yer imlerinin kime ait olduğunu görebilsin diye adınızı ekleyin.', add_name: 'Adınızı ekleyin',
     ios_chrome_tip: "iPhone ya da iPad'de Chrome'da: adres çubuğundaki Paylaş düğmesine dokunun, aşağı kaydırıp Ana Ekrana Ekle'yi seçin, sonra Ekle'ye dokunun.",
   },
 };
@@ -955,6 +965,8 @@ function renderSaved() {
   const shared = !!syncCode || live.some(m => m.who !== me.id);
   h += `<p class="cap">${esc(t('bms', live.length, !!syncCode))}</p>`;
   if (syncCode) h += `<p class="syncline ${syncState}">${esc(syncText())}</p>`;
+  if (syncCode && !me.name) h += `<p class="hint">${esc(t('name_prompt'))} <button class="claim" data-addname="1">${esc(t('add_name'))}</button></p>`;
+  if (shared && live.some(m => !m.who)) h += `<p class="hint">${esc(t('unknown_hint'))}</p>`;
   let shown = live;
   if (shared) {
     const people = [];
@@ -972,7 +984,7 @@ function renderSaved() {
   }
   h += shown.length ? [...shown].sort((x, y) => y.t - x.t).map(m => `<div class="row2">${item(`v:${m.s}:${m.a}`,
       `<span class="rn">${m.s}:${m.a}</span>`, esc(sName(m.s)),
-      shared ? `${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}` : esc(t('saved_ago', ago(m.t))))}<button class="rm" data-rm="${esc(m.id)}" aria-label="${esc(t('remove_bm_aria', m.s + ':' + m.a))}">${I.x}</button></div>`).join('')
+      shared ? `${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}` : esc(t('saved_ago', ago(m.t))))}${m.who ? '' : `<button class="claim" data-claim="${esc(m.id)}" aria-label="${esc(t('claim_aria', m.s + ':' + m.a))}">${esc(t('mine'))}</button>`}<button class="rm" data-rm="${esc(m.id)}" aria-label="${esc(t('remove_bm_aria', m.s + ':' + m.a))}">${I.x}</button></div>`).join('')
     : `<p class="empty">${esc(t('empty_bm'))}</p>`;
   panel.innerHTML = h;
 }
@@ -1037,6 +1049,22 @@ function removeMark(id) {
   applyMarkEls(m.s, m.a);
   toast(m.who && m.who !== me.id ? t('others_bm', m.by || t('someone')) : t('bm_removed'));
   if (tab === 'saved') renderSaved();
+}
+// Take ownership of a bookmark that was made before names existed
+function claimMark(id) {
+  if (!me.name) { askName(); return; }
+  const m = marks.find(x => x.id === id && !x.del);
+  if (!m) return;
+  m.who = me.id; m.by = me.name; m.t = Date.now();
+  saveMarks();
+  applyMarkEls(m.s, m.a);
+  toast(t('claimed'));
+  if (tab === 'saved') renderSaved();
+}
+// Open Settings at the name box
+function askName() {
+  openSet();
+  setTimeout(() => { toast(t('name_needed')); const n = $('#syName'); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); } }, 60);
 }
 // Store locally, and if this person has joined a shared list, send the change
 function saveMarks() {
@@ -1448,6 +1476,9 @@ document.addEventListener('click', e => {
   }
   const rm = e.target.closest('[data-rm]');
   if (rm) { removeMark(rm.dataset.rm); return; }
+  const cl = e.target.closest('[data-claim]');
+  if (cl) { claimMark(cl.dataset.claim); return; }
+  if (e.target.closest('[data-addname]')) { askName(); return; }
   const pf = e.target.closest('[data-pf]');
   if (pf) { peopleFilter = pf.dataset.pf; renderSaved(); return; }
 });
