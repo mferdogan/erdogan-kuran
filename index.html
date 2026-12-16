@@ -691,7 +691,7 @@ const TR_NAMES = ['Fâtiha','Bakara','Âl-i İmrân','Nisâ','Mâide',"En'âm","
 
 // First visit: phones set to Turkish start in Turkish with the Diyanet translation
 const TR_DEVICE = /^tr/i.test(navigator.language || '');
-const DEF = { lang: TR_DEVICE ? 'tr' : 'en', theme: 'auto', head: '#0f4c5c', font: "'Amiri Quran'", ar: 34, tr: 17, trans: TR_DEVICE ? 'tr.diyanet' : 'en.sahih', showTr: true,
+const DEF = { lang: TR_DEVICE ? 'tr' : 'en', theme: 'auto', head: '#0f4c5c', font: "'Amiri Quran'", ar: 34, tr: 17, trans: TR_DEVICE ? 'tr.diyanet' : 'en.sahih', showTr: false,
   translit: false, reciter: 'ar.alafasy', cont: true, follow: true, pageSec: 60 };
 
 const RTL = ['ar', 'ur', 'fa', 'ps', 'dv', 'ug', 'ku', 'sd'];
@@ -1108,7 +1108,7 @@ $('#sf').onsubmit = async e => {
   const nq = norm(q);
   const names = nq.length > 1 ? surahs.filter(x => norm(`${x.englishName} ${x.englishNameTranslation} ${TR_NAMES[x.number - 1]}`).includes(nq)) : [];
   const arabic = /[؀-ۿ]/.test(q);
-  const ed = arabic ? 'quran-simple-clean' : (S.showTr && S.trans ? S.trans : 'en.sahih');
+  const ed = arabic ? 'quran-simple-clean' : (S.trans || 'en.sahih');
   let matches = [];
   try { matches = (await json(`${API}/search/${encodeURIComponent(q)}/all/${ed}`)).matches || []; } catch (err) {}
   if (tab !== 'search') return;
@@ -1814,7 +1814,7 @@ async function verseOfDay() {
   if (get('qr.todayHidden', '') === key) return;
   const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
   const n = (day * 7919) % 6236 + 1;
-  const ed = S.showTr && S.trans ? S.trans : 'en.sahih';
+  const ed = S.trans || 'en.sahih';
   try {
     const [A, T] = await json(`${API}/ayah/${n}/editions/quran-uthmani,${ed}`);
     const s = A.surah.number, a = A.numberInSurah;
