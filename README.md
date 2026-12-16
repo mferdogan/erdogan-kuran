@@ -18,3 +18,5 @@ Text and translations: https://alquran.cloud · Recitations: https://islamic.net
 
 ## Publishing
 Every change pushed to the `main` branch is published automatically by Netlify.
+
+Last checked: automatic publishing from GitHub to Netlify confirmed working.
