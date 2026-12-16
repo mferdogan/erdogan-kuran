@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f4c5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Quran">
+<title>Quran Reader</title>
+<meta name="description" content="A clean Quran reader with translations, transliteration, recitation audio, search, bookmarks and auto-scroll.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri&family=Scheherazade+New:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&family=Lateef:wght@400;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!--
+  Quran Reader
+  ============
+  A single-file web app. Open it in a browser or upload it to any static host.
+
+  Data sources (free public APIs, no key needed):
+    Text, translations, search, metadata : https://alquran.cloud/api
+    Recitation audio                      : https://cdn.islamic.network
+
+  Where to change things:
+    Colours and sizes ........ the :root block just below
+    Translation list ......... TRANS in the script
+    Reciter list ............. RECITERS in the script
+    Arabic fonts ............. FONTS in the script (add the font to the Google Fonts link above too)
+    Default settings ......... DEF in the script
+
+  Everything the reader saves (settings, bookmarks, last read) lives in the
+  browser's localStorage under keys that start with "qr.".
+
+  Shared bookmarks (optional, off for everyone by default)
+  -------------------------------------------------------
+  People who want to share bookmarks live can start a shared list in
+  Settings and give its private code to others, who join with it. Nobody
+  else is affected. This copy is already connected to its Supabase project.
+  To point a copy at a different project, set it up once:
+    1. Create a project at https://supabase.com
+    2. Open SQL Editor, paste supabase-setup.sql, press Run
+    3. Project Settings > API: copy the Project URL and the anon / publishable key
+    4. Paste both into SYNC near the top of the script below
+  Then give this same file to the people you share with.
+-->
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0d1222);
+  --ink:light-dark(#17202e,#e7eaf1);
+  --mute:light-dark(#5b6576,#98a1b4);
+  --line:light-dark(#e5e8ee,#222a3e);
+  --soft:light-dark(#f4f6fa,#141b2f);
+  --band:light-dark(#1c2a4a,#0a1020);
+  --head:#0f4c5c;   /* top bar colour (changeable in Settings) */
+  --gold:#c99a2e;
+  --hi:light-dark(#fdf3d8,#2b2413);
+  --arf:'Amiri Quran',serif;--ars:34px;--trs:17px;--side:330px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+svg{flex:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:4px;height:60px;padding:0 10px;background:var(--head);color:#fff;transition:background .25s}
+.ib{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:inherit}
+.ib:hover{background:#ffffff1f}
+.ib svg{width:22px;height:22px}
+.ib.on{background:var(--gold);color:#1c2a4a}
+.brand{font-family:'Amiri Quran',serif;font-size:26px;line-height:1;padding:0 10px 0 4px;white-space:nowrap}
+.where{flex:1;display:flex;flex-direction:column;line-height:1.25;overflow:hidden}
+.where b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.where span{font-size:13px;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:520px){.brand{display:none}}
+</style>
+<header class="top">
+  <button class="ib" id="menuBtn" aria-label="Contents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <span class="brand" lang="ar">القرآن</span>
+  <div class="where"><b id="hS">Quran Reader</b><span id="hM">Loading</span></div>
+  <button class="ib" id="prevPg" aria-label="Previous page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <button class="ib" id="nextPg" aria-label="Next page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+  <button class="ib" id="autoBtn" aria-label="Auto-scroll" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6l5 5 5-5M7 13l5 5 5-5"/></svg></button>
+  <button class="ib" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr)}
+#side{background:var(--soft);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+@media(min-width:1000px){.wrap{grid-template-columns:var(--side) minmax(0,1fr)}#side{position:sticky;top:60px;height:calc(100vh - 60px)}.scrim{display:none!important}
+  body.collapsed{--side:0px}body.collapsed .wrap{grid-template-columns:minmax(0,1fr)}body.collapsed #side{display:none}}
+@media(max-width:999px){#side{position:fixed;top:60px;bottom:0;left:0;width:min(88vw,360px);z-index:25;transform:translateX(-102%);transition:transform .25s}#side.open{transform:none;box-shadow:0 10px 40px #0006}}
+.scrim{position:fixed;inset:60px 0 0;background:#0008;z-index:24}
+.scrim[hidden]{display:none}
+.sf{display:flex;gap:6px;padding:12px 12px 8px}
+.sf input{flex:1}
+.sf button{flex:none;width:44px;border:0;border-radius:10px;background:var(--head);color:#fff;display:grid;place-items:center}
+.sf svg{width:20px;height:20px}
+input[type=search],input[type=number],select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:100%}
+.tabs{display:flex;gap:2px;padding:0 10px 8px;overflow-x:auto;scrollbar-width:none}
+.tab{flex:none;border:0;background:transparent;padding:0 11px;min-height:40px;border-radius:8px;font-size:14px;font-weight:600;color:var(--mute)}
+.tab.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+#panel{flex:1;overflow:auto;padding:4px 8px 30px;overscroll-behavior:contain}
+#panel>input{margin:4px 0 8px}
+.it{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:start;border:0;background:transparent;padding:9px 8px;border-radius:10px;min-height:52px}
+.it:hover{background:var(--bg)}
+.it.cur{background:var(--bg);box-shadow:inset 3px 0 var(--gold)}
+.it small{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.num{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;border:1.5px solid var(--gold);font-size:13px;font-weight:600}
+.rn{padding:3px 9px;border-radius:999px;border:1.5px solid var(--gold);font-size:13px;font-weight:600;white-space:nowrap}
+.an{font-family:'Amiri Quran',serif;font-size:20px;direction:rtl}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;padding:4px}
+.grid button{min-height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:14px}
+.grid button.cur{border-color:var(--gold);background:var(--hi)}
+.jump{display:flex;gap:6px;padding:4px 4px 10px}
+.jump button,.sbtn{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--head);color:#fff;font-weight:600}
+.cap{font-size:13px;color:var(--mute);padding:10px 8px 4px;margin:0;font-weight:600}
+.row2{display:flex;align-items:center}
+.row2 .it{flex:1}
+.rm{flex:none;width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:var(--mute);display:grid;place-items:center}
+.rm:hover{background:var(--bg);color:var(--ink)}
+.rm svg{width:18px;height:18px}
+.empty{color:var(--mute);font-size:14px;padding:8px}
+mark{background:var(--hi);color:inherit;border-radius:3px}
+.credit{font-size:12px;color:var(--mute);padding:10px 14px;border-top:1px solid var(--line);margin:0}
+.credit a{color:inherit}
+</style>
+<div class="wrap">
+<aside id="side" aria-label="Contents">
+  <form class="sf" id="sf" role="search">
+    <input id="q" type="search" placeholder="Search, or type 2:255" aria-label="Search the Quran" autocomplete="off">
+    <button aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+  </form>
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-t="surah">Surahs</button>
+    <button class="tab" data-t="juz">Juz</button>
+    <button class="tab" data-t="page">Pages</button>
+    <button class="tab" data-t="sajda">Sajdah</button>
+    <button class="tab" data-t="saved">Saved</button>
+  </nav>
+  <div id="panel"></div>
+  <p class="credit">Text and translations from <a href="https://alquran.cloud/" target="_blank" rel="noopener">AlQuran.cloud</a>. Recitations from <a href="https://islamic.network/" target="_blank" rel="noopener">Islamic Network</a>.</p>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+
+<style>
+main{padding:18px 16px 150px}
+.col{max-width:820px;margin:0 auto}
+.status{text-align:center;color:var(--mute);padding:40px 10px}
+#status p{max-width:520px;margin:0 auto 10px;color:var(--mute);text-align:center}
+#status p b{color:var(--ink)}
+.today{border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:10px;background:var(--soft)}
+.th{display:flex;align-items:center;justify-content:space-between}
+.th h2{font-size:14px;margin:0;color:var(--mute);font-weight:600}
+.th .ib{color:var(--mute);width:40px;height:40px}
+.th .ib:hover{background:var(--bg)}
+.more{display:block;margin:12px auto;min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:999px;background:var(--soft);font-size:14px;font-weight:600}
+.more:hover{border-color:var(--gold)}
+.today .more{margin:10px 0 0}
+.pg{scroll-margin-top:70px}
+.sh{margin:26px 0 6px;padding:22px 16px 18px;border-radius:16px;background:var(--head);transition:background .25s;color:#fff;text-align:center;scroll-margin-top:72px;position:relative;overflow:hidden}
+.sh::before,.sh::after{content:"";position:absolute;top:50%;width:90px;height:90px;border:2px solid #c99a2e66;transform:translateY(-50%) rotate(45deg)}
+.sh::before{left:-54px}.sh::after{right:-54px}
+.shn{font-family:'Amiri Quran',serif;font-size:34px;line-height:1.5}
+.she{font-weight:700;font-size:20px}
+.shm{font-size:14px;opacity:.8}
+.bism{font-family:var(--arf);font-size:calc(var(--ars)*.88);text-align:center;margin:18px 0 6px;direction:rtl;line-height:2}
+.ar{font-family:var(--arf);font-size:var(--ars);line-height:2.15;text-align:right;direction:rtl;margin:0;overflow-wrap:break-word}
+.flow.ar{text-align:justify;text-align-last:start;line-height:2.3;margin:10px 0}
+.end{display:inline-grid;place-items:center;min-width:1.6em;height:1.6em;padding:0 .25em;font:600 .55em/1 Amiri,serif;border:2px solid var(--gold);border-radius:50%;vertical-align:middle;margin-inline-start:.1em;transition:background .3s}
+.v,.tv{cursor:pointer;border-radius:8px;-webkit-box-decoration-break:clone;box-decoration-break:clone;scroll-margin-top:90px;transition:background .3s}
+.v{padding:0 .08em}
+.v:hover,.tv:hover{background:var(--soft)}
+.v.sel,.tv.sel,.v.flash,.tv.flash,.v.playing,.tv.playing{background:var(--hi)}
+.v.bm .end{background:var(--gold);color:#1c2a4a}
+.tv sup{color:var(--gold);font-weight:700;font-size:.72em;margin-inline-end:.3em}
+.tv.bm sup{background:var(--gold);color:#1c2a4a;border-radius:4px;padding:0 .3em}
+.trb{background:var(--soft);border-radius:14px;padding:12px 16px;margin:4px 0 14px}
+.trb p{margin:0}
+.trb .tv:hover{background:var(--bg)}
+.tl{color:var(--mute);font-style:italic;font-size:calc(var(--trs)*.92)}
+.tl+.tr{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.tr{font-size:var(--trs);line-height:1.7}
+.tr[dir=rtl]{font-family:'Noto Naskh Arabic',serif;font-size:calc(var(--trs)*1.15)}
+.today .tr{margin:10px 0 0}
+.pgfoot{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px;margin:18px 0 8px}
+.pgfoot::before,.pgfoot::after{content:"";flex:1;height:1px;background:var(--line)}
+@media(max-width:600px){main{padding:12px 10px 150px}.trb{padding:12px 13px}}
+</style>
+<main id="main">
+  <div class="col">
+    <div id="today"></div>
+    <button class="more" id="loadPrev" hidden>Show previous page</button>
+    <div id="status"></div>
+    <div id="pages"></div>
+    <div id="sentinel"></div>
+  </div>
+</main>
+</div>
+
+<style>
+#player{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;align-items:center;gap:2px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--head);color:#fff;box-shadow:0 -6px 24px #0003}
+#player[hidden]{display:none}
+@media(min-width:1000px){#player{left:var(--side)}}
+.pinfo{flex:1;line-height:1.3;overflow:hidden;padding:0 8px}
+.pinfo b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo span{font-size:13px;opacity:.75}
+#pPlay{background:var(--gold);color:#1c2a4a;border-radius:50%}
+#pPlay:hover{background:#ddb04a}
+</style>
+<div id="player" hidden>
+  <div class="pinfo"><b id="pT"></b><span id="pR"></span></div>
+  <button class="ib" id="pPrev" aria-label="Previous verse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 5L8 12l10 7z" fill="currentColor"/><path d="M6 5v14"/></svg></button>
+  <button class="ib" id="pPlay" aria-label="Play or pause"></button>
+  <button class="ib" id="pNext" aria-label="Next verse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5l10 7-10 7z" fill="currentColor"/><path d="M18 5v14"/></svg></button>
+  <button class="ib" id="pX" aria-label="Stop recitation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<style>
+/* Auto-scroll speed bar: docked on the right edge, the text makes room for it while it is showing */
+#spd{position:fixed;right:max(8px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:22;display:flex;flex-direction:column;align-items:center;gap:2px;width:50px;padding:6px 0;background:color-mix(in srgb,var(--head) 30%,transparent);color:#fff;border:1px solid rgb(255 255 255 / .25);border-radius:999px;text-shadow:0 1px 2px #000a;transition:background .2s}
+#spd[hidden]{display:none}
+#spd:hover,#spd:focus-within,#spd:active{background:color-mix(in srgb,var(--head) 75%,transparent)}
+#spd svg{filter:drop-shadow(0 1px 1.5px #000a)}
+#spd input{writing-mode:vertical-lr;direction:rtl;width:44px;height:min(190px,28vh);margin:4px 0;accent-color:var(--gold)}
+#spd output{font-size:13px;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums;padding:2px 0 4px}
+#spd output small{display:block;font-size:10px;opacity:.75}
+#spd .ib{width:40px;height:40px}
+#spdPause.on{background:var(--gold);color:#1c2a4a;text-shadow:none}
+body.auto main{padding-inline-end:72px}
+@media(max-width:600px){body.auto main{padding-inline-end:62px}}
+</style>
+<div id="spd" hidden role="group" aria-label="Auto-scroll speed">
+  <button class="ib" id="spdUp" aria-label="Faster"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+  <input type="range" id="spdR" min="8" max="120" step="2" aria-label="Scroll speed" aria-orientation="vertical">
+  <button class="ib" id="spdDown" aria-label="Slower"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+  <output id="spdO" aria-live="off"></output>
+  <button class="ib" id="spdPause" aria-label="Pause auto-scroll"></button>
+  <button class="ib" id="spdX" aria-label="Stop auto-scroll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+
+<style>
+#set{position:fixed;inset:0;z-index:40;display:grid;place-items:end center;background:#0009}
+#set[hidden]{display:none}
+.sheet{width:min(560px,100%);max-height:90vh;max-height:90dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);border-radius:18px 18px 0 0}
+.sbody{flex:1;overflow:auto;overscroll-behavior:contain;padding:0 20px 16px}
+.sfoot{padding:10px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.sfoot button{width:100%;min-height:50px;border:0;border-radius:12px;background:var(--head);color:#fff;font-size:16px;font-weight:600}
+.backb{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 12px 0 6px;border:0;border-radius:10px;background:var(--soft);font-weight:600;font-size:15px}
+.backb svg{width:20px;height:20px}
+.backb:hover{background:var(--hi)}
+@media(min-width:700px){#set{place-items:center}.sheet{border-radius:18px}}
+.sheet header{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.sheet header h2{flex:1}
+.sheet h2{margin:0;font-size:20px}
+.sheet header .ib{color:var(--mute)}
+.sheet header .ib:hover{background:var(--soft)}
+.sheet h3{font-size:13px;color:var(--mute);margin:18px 0 0;font-weight:600}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.row output{font-size:13px;color:var(--mute);margin-inline-start:6px}
+input[type=range]{width:100%;accent-color:var(--gold);height:44px}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);justify-self:start;margin:10px 0}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);padding:0;background:var(--c)}
+.sw button[aria-checked=true]{outline:3px solid var(--gold);outline-offset:2px}
+#appBox{padding:8px 0 4px}
+#appBox p{margin:0 0 10px;color:var(--mute);font-size:14px}
+#syncBox{padding:8px 0 4px;font-size:15px}
+#syncBox p{margin:0 0 10px;color:var(--mute);font-size:14px}
+.code{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:var(--soft);margin-bottom:10px}
+.code b{font-size:19px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.sbtns{display:flex;gap:8px;flex-wrap:wrap}
+.sbtns .sbtn.alt{background:var(--soft);color:var(--ink)}
+.joinf{display:flex;gap:8px;margin-top:4px}
+.joinf input{flex:1;text-transform:lowercase}
+.syncline{font-size:13px;color:var(--mute);padding:0 8px 6px;margin:0}
+.syncline.off,.syncline.err{color:#c0392b}
+.prev{margin:16px 0 0;padding:14px;border-radius:12px;background:var(--soft)}
+.prev .ar{line-height:2}
+.sheet .more{margin:18px 0 0}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
+#toast.show{opacity:1}
+</style>
+<div id="set" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="setH">
+    <header><button class="backb" id="setBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Back</button><h2 id="setH">Settings</h2><button class="ib" id="setX" aria-label="Close settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+    <div class="sbody">
+    <h3>Reading</h3>
+    <label class="row">Theme<select id="sTheme"><option value="auto">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <div class="row"><span>Header colour</span><div class="sw" id="sHead" role="radiogroup" aria-label="Header colour"></div></div>
+    <label class="row">Arabic font<select id="sFont"></select></label>
+    <label class="row"><span>Arabic size<output id="oAr"></output></span><input type="range" id="sAr" min="22" max="64" step="1"></label>
+    <label class="row"><span>Translation size<output id="oTr"></output></span><input type="range" id="sTr" min="13" max="28" step="1"></label>
+    <div class="prev"><p class="ar" lang="ar">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p><p class="tr" style="margin-top:4px">In the name of Allah, the Entirely Merciful, the Especially Merciful.</p></div>
+    <h3>Translation</h3>
+    <label class="row">Show translation<input type="checkbox" id="sShowTr"></label>
+    <label class="row">Translation<select id="sTrans"></select></label>
+    <label class="row">Show transliteration<input type="checkbox" id="sTl"></label>
+    <h3>Recitation</h3>
+    <label class="row">Reciter<select id="sRec"></select></label>
+    <label class="row">Continue to next verse<input type="checkbox" id="sCont"></label>
+    <label class="row">Follow the reciter<input type="checkbox" id="sFollow"></label>
+    <h3>App</h3>
+    <div id="appBox"></div>
+    <h3>Shared bookmarks</h3>
+    <div id="syncBox"></div>
+    <h3>Auto-scroll</h3>
+    <label class="row"><span>Speed<output id="oSp"></output></span><input type="range" id="sSpeed" min="8" max="120" step="2"></label>
+    <button class="more" id="reset">Reset to defaults</button>
+    </div>
+    <div class="sfoot"><button id="setDone">Back to reading</button></div>
+  </div>
+</div>
+<style>
+#vm{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(520px,calc(100% - 20px));z-index:35;background:var(--bg);border:1px solid var(--line);border-radius:18px;box-shadow:0 14px 44px #0005;padding:8px 12px 12px;animation:up .18s ease-out}
+#vm[hidden]{display:none}
+@media(min-width:1000px){#vm{left:calc(50% + var(--side) / 2);width:min(520px,calc(100% - var(--side) - 40px))}}
+body.menu #toast{bottom:auto;top:72px}
+@keyframes up{from{transform:translate(-50%,14px);opacity:0}}
+.vmh{display:flex;align-items:center;justify-content:space-between}
+.vmh b{font-size:16px}
+.vmh .ib{color:var(--mute);width:40px;height:40px}
+.vmh .ib:hover{background:var(--soft)}
+#vmTr{margin:0 0 10px;font-size:15px;line-height:1.55;color:var(--mute);max-height:28vh;overflow:auto}
+#vmTr[hidden]{display:none}
+.vmb{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.vmb button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:64px;padding:6px 4px;border:0;border-radius:12px;background:var(--soft);font-size:13px;font-weight:600;line-height:1.2;text-align:center}
+.vmb button:hover{background:var(--hi)}
+.vmb svg{width:22px;height:22px}
+#vmBm.on{color:var(--gold)}
+#vmPick[hidden],#vmMain[hidden]{display:none}
+#vmList{max-height:34vh;overflow:auto;display:grid;gap:6px}
+.pk{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 14px;border:0;border-radius:12px;background:var(--soft);text-align:start;font-size:15px;font-weight:600}
+.pk:hover{background:var(--hi)}
+.pk small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.pk svg{width:22px;height:22px}
+.pk.new{background:var(--head);color:#fff}
+.pk.new small{color:#fff;opacity:.75}
+.pk.back{justify-content:center;background:transparent;color:var(--mute);margin-top:4px;min-height:44px}
+.pk .rn{flex:none}
+.pkc{font-size:13px;color:var(--mute);font-weight:600;margin:12px 2px 6px}
+#vmBm.on path{fill:currentColor}
+</style>
+<div id="vm" hidden role="dialog" aria-label="Verse options">
+  <div class="vmh"><b id="vmT"></b><button class="ib" id="vmX" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="vmMain">
+  <p id="vmTr" hidden></p>
+  <div class="vmb">
+    <button id="vmBm" data-vm="bm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Bookmark</span></button>
+    <button id="vmPlay" data-vm="play"></button>
+    <button data-vm="copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span>Copy</span></button>
+    <button data-vm="link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>Copy link</span></button>
+  </div>
+  </div>
+  <div id="vmPick" hidden>
+    <button class="pk new" data-vm="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4zM12 8v5M9.5 10.5h5"/></svg><span>New bookmark<small>Keep your other bookmarks too</small></span></button>
+    <p class="pkc">Or move a bookmark here</p>
+    <div id="vmList"></div>
+    <button class="pk back" data-vm="back">Back</button>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+// ============ CONFIG ============
+const API = 'https://api.alquran.cloud/v1';
+
+// Shared bookmarks: fill these in to switch the feature on (see the notes at the top of the file).
+// Leave them empty and the app works exactly the same, with bookmarks kept on each device only.
+const SYNC = {
+  url: 'https://lcyiuayjsqpargoyfvzt.supabase.co',
+  key: 'sb_publishable_suUs7Qjq4abjeFbgJxeezA_WD8DKu5v',   // publishable key: safe in the page, the database only allows qr_sync
+};
+const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js';
+
+const TRANS = [
+  ['en.sahih', 'English, Saheeh International'],
+  ['en.pickthall', 'English, Pickthall'],
+  ['en.yusufali', 'English, Yusuf Ali'],
+  ['en.asad', 'English, Muhammad Asad'],
+  ['en.hilali', 'English, Hilali and Khan'],
+  ['tr.diyanet', 'Türkçe, Diyanet İşleri'],
+  ['tr.yazir', 'Türkçe, Elmalılı Hamdi Yazır'],
+  ['tr.vakfi', 'Türkçe, Diyanet Vakfı'],
+  ['fr.hamidullah', 'Français, Hamidullah'],
+  ['de.bubenheim', 'Deutsch, Bubenheim and Elyas'],
+  ['es.cortes', 'Español, Cortés'],
+  ['id.indonesian', 'Bahasa Indonesia, Kemenag'],
+  ['ms.basmeih', 'Bahasa Melayu, Basmeih'],
+  ['ur.jalandhry', 'اردو, Jalandhry'],
+  ['bn.bengali', 'বাংলা, Muhiuddin Khan'],
+];
+
+// [edition id, display name, bitrate that exists on the CDN]
+const RECITERS = [
+  ['ar.alafasy', 'Mishary Rashid Alafasy', 128],
+  ['ar.husary', 'Mahmoud Khalil Al-Husary', 128],
+  ['ar.husarymujawwad', 'Al-Husary (Mujawwad)', 128],
+  ['ar.minshawi', 'Mohamed Siddiq Al-Minshawi', 128],
+  ['ar.abdulbasitmurattal', 'Abdul Basit (Murattal)', 64],
+  ['ar.abdurrahmaansudais', 'Abdurrahmaan As-Sudais', 64],
+  ['ar.mahermuaiqly', 'Maher Al-Muaiqly', 128],
+  ['ar.shaatree', 'Abu Bakr Ash-Shaatree', 128],
+  ['ar.hudhaify', 'Ali Al-Hudhaify', 128],
+  ['ar.muhammadayyoub', 'Muhammad Ayyoub', 128],
+];
+
+// Header colour choices: [value, name]
+const HEADS = [
+  ['#0f4c5c', 'Petrol'],
+  ['#1c2a4a', 'Navy'],
+  ['#1f4d36', 'Forest'],
+  ['#6b1f2a', 'Maroon'],
+  ['#3b2a5c', 'Plum'],
+  ['#22262e', 'Charcoal'],
+];
+
+const FONTS = [
+  ["'Amiri Quran'", 'Amiri Quran'],
+  ["'Scheherazade New'", 'Scheherazade New'],
+  ["'Noto Naskh Arabic'", 'Noto Naskh Arabic'],
+  ["'Lateef'", 'Lateef'],
+];
+
+const DEF = { theme: 'auto', head: '#0f4c5c', font: "'Amiri Quran'", ar: 34, tr: 17, trans: 'en.sahih', showTr: true,
+  translit: false, reciter: 'ar.alafasy', cont: true, follow: true, speed: 30 };
+
+const RTL = ['ar', 'ur', 'fa', 'ps', 'dv', 'ug', 'ku', 'sd'];
+
+// ============ HELPERS ============
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I = {
+  play: svg('<path d="M7 5l12 7-12 7z" fill="currentColor"/>'),
+  pause: svg('<path d="M8 5v14M16 5v14" stroke-width="4"/>'),
+  bm: svg('<path d="M6 4h12v16l-6-4-6 4z"/>'),
+  copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
+  link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+  x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+};
+const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const arNum = n => n.toLocaleString('ar-EG', { useGrouping: false });
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/([aeiou])\1+/g, '$1');
+const noMarks = t => t.replace(/[ً-ٰٟۖ-ۭـ]/g, '').replace(/ٱ/g, 'ا');
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2200); }
+async function json(url) { const r = await fetch(url); const d = await r.json().catch(() => null); if (!d || d.code !== 200) throw new Error(d?.data || r.status); return d.data; }
+
+// ============ STATE ============
+const S = { ...DEF, ...get('qr.settings', {}) };
+// Bookmarks: [{id, s, a, t, del?}]. t is the time of the last change. A removed bookmark keeps
+// its id with del:true so the removal also reaches people you share with.
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+let marks = get('qr.marks', []).map(m => (m.id ? m : { ...m, id: rid() }));
+const liveMarks = () => marks.filter(m => !m.del);
+let last = get('qr.last', null);       // {s, a, p, t}
+let surahs = [], pageRefs = [], juzRefs = [], sajdas = [];
+const cache = new Map();
+let loaded = [], busy = false, gen = 0, curPage = 1, cur = null, tab = 'surah';
+const pagesEl = $('#pages'), panel = $('#panel');
+
+// ============ METADATA ============
+async function loadMeta() {
+  let m = get('qr.meta', null);
+  if (!m || !m.surahs || m.surahs.length !== 114) {
+    const d = await json(API + '/meta');
+    m = {
+      surahs: d.surahs.references,
+      pages: d.pages.references.map(x => [x.surah, x.ayah]),
+      juzs: d.juzs.references.map(x => [x.surah, x.ayah]),
+      sajdas: d.sajdas.references.map(x => [x.surah, x.ayah, x.obligatory]),
+    };
+    put('qr.meta', m);
+  }
+  surahs = m.surahs; pageRefs = m.pages; juzRefs = m.juzs; sajdas = m.sajdas;
+}
+// Index (1-based) of the last range in refs that starts at or before surah:ayah
+function locate(refs, s, a) {
+  let lo = 0, hi = refs.length - 1, ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1, [rs, ra] = refs[mid];
+    if (rs < s || (rs === s && ra <= a)) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return ans + 1;
+}
+const pageOf = (s, a) => locate(pageRefs, s, a);
+const juzOf = (s, a) => locate(juzRefs, s, a);
+const sName = s => surahs[s - 1]?.englishName || 'Surah ' + s;
+
+// ============ FETCHING ============
+function editions() {
+  const eds = ['quran-uthmani'];
+  if (S.showTr && S.trans) eds.push(S.trans);
+  if (S.translit) eds.push('en.transliteration');
+  return eds;
+}
+function cleanArabic(x) {
+  let t = x.text.replace(/^﻿/, '');
+  const s = x.surah.number;
+  // The API includes the basmala inside verse 1. We show it as a separate line instead.
+  if (x.numberInSurah === 1 && s !== 1 && s !== 9) {
+    const w = t.split(' ');
+    if (w.length > 4 && noMarks(w[0]).startsWith('بسم')) t = w.slice(4).join(' ');
+  }
+  return t;
+}
+async function getPage(n) {
+  const eds = editions(), key = n + '|' + eds.join(',');
+  if (cache.has(key)) return cache.get(key);
+  const res = await Promise.all(eds.map(e => json(`${API}/page/${n}/${e}`)));
+  const L = res.map(r => r.ayahs);
+  const ti = S.showTr ? eds.indexOf(S.trans) : -1, li = eds.indexOf('en.transliteration');
+  const out = L[0].map((x, i) => ({
+    n: x.number, s: x.surah.number, a: x.numberInSurah, ar: cleanArabic(x),
+    tr: ti > 0 ? L[ti][i]?.text : '', tl: li > 0 ? L[li][i]?.text : '', sj: !!x.sajda,
+  }));
+  cache.set(key, out);
+  return out;
+}
+
+// ============ RENDERING ============
+function surahHead(s) {
+  const m = surahs[s - 1];
+  return `<div class="sh" id="s-${s}"><div class="shn" lang="ar">${esc(m.name)}</div>
+    <div class="she">${s}. ${esc(m.englishName)}</div>
+    <div class="shm">${esc(m.englishNameTranslation)} · ${m.numberOfAyahs} verses · ${esc(m.revelationType)}</div></div>`
+    + (s !== 1 && s !== 9 ? `<p class="bism" lang="ar">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>` : '');
+}
+const isMarked = (s, a) => marks.some(m => !m.del && m.s === s && m.a === a);
+const trText = new Map();   // "s-a" -> translation text, used by the verse menu
+// Both copies of a verse on screen: the Arabic span and its translation/transliteration spans
+const verseEls = (s, a) => document.querySelectorAll(`#v-${s}-${a},.tv[data-k="${s}-${a}"]`);
+function state(v) {
+  return (isMarked(v.s, v.a) ? ' bm' : '') + (now && now.n === v.n ? ' playing' : '') + (sel && sel.s === v.s && sel.a === v.a ? ' sel' : '');
+}
+// One verse inside the flowing Arabic text. The no-break space keeps the end marker with its last word.
+function arSpan(v) {
+  return `<span class="v${state(v)}" id="v-${v.s}-${v.a}" data-n="${v.n}" data-s="${v.s}" data-a="${v.a}" tabindex="0" role="button" aria-label="Verse ${v.s}:${v.a}">${esc(v.ar)}&nbsp;<span class="end">${arNum(v.a)}</span></span>`;
+}
+const tvSpan = (v, text) => `<span class="tv${state(v)}" data-k="${v.s}-${v.a}"><sup>${v.a}</sup>${esc(text)}</span>`;
+function pageHTML(n, ayahs) {
+  const lang = S.trans.split('.')[0], dir = RTL.includes(lang) ? 'rtl' : 'ltr';
+  // split the page into runs of verses from the same surah
+  const groups = [];
+  for (const v of ayahs) {
+    if (!groups.length || groups[groups.length - 1][0].s !== v.s) groups.push([]);
+    groups[groups.length - 1].push(v);
+    if (v.tr) trText.set(`${v.s}-${v.a}`, v.tr);
+  }
+  let h = `<section class="pg" data-p="${n}">`;
+  for (const g of groups) {
+    if (g[0].a === 1) h += surahHead(g[0].s);
+    h += `<p class="ar flow" lang="ar">${g.map(arSpan).join(' ')}</p>`;
+    const tl = g.some(v => v.tl), tr = g.some(v => v.tr);
+    if (tl || tr) {
+      h += '<div class="trb">';
+      if (tl) h += `<p class="tl">${g.map(v => tvSpan(v, v.tl)).join(' ')}</p>`;
+      if (tr) h += `<p class="tr" lang="${esc(lang)}" dir="${dir}">${g.map(v => tvSpan(v, v.tr)).join(' ')}</p>`;
+      h += '</div>';
+    }
+  }
+  return h + `<div class="pgfoot">Page ${n} · Juz ${juzOf(ayahs[0].s, ayahs[0].a)}</div></section>`;
+}
+function setStatus(html) { $('#status').innerHTML = html; }
+// Explain the usual reason the Quran text can't load, instead of a bare error
+function offlineHelp() {
+  const local = !/^https?:$/.test(location.protocol);
+  const tips = local
+    ? `<p><b>Opened from WhatsApp, email or a Files preview?</b> Those viewers block the internet. Save the file first, then open it in Chrome, Safari or Edge.</p>
+       <p>On a phone it is easiest to open the app from its web link instead of the file.</p>`
+    : '';
+  return `<p><b>The Quran text could not be loaded.</b></p>${tips}
+    <p>Also check that this device is online. Some school or work networks block the Quran data site (api.alquran.cloud).</p>
+    <button class="more" id="retry">Try again</button>`;
+}
+
+// ============ PAGE LOADING ============
+async function addPage(n, where) {
+  if (n < 1 || n > 604 || loaded.includes(n)) return;
+  const g = gen, data = await getPage(n);
+  if (g !== gen || loaded.includes(n)) return;
+  const html = pageHTML(n, data);
+  if (where === 'start') {
+    const h = document.documentElement.scrollHeight;
+    pagesEl.insertAdjacentHTML('afterbegin', html);
+    window.scrollBy(0, document.documentElement.scrollHeight - h);
+    loaded.unshift(n);
+  } else {
+    pagesEl.insertAdjacentHTML('beforeend', html);
+    loaded.push(n);
+  }
+  $('#loadPrev').hidden = Math.min(...loaded) <= 1;
+}
+let opened = false;
+async function openAt(p, s, a, how) {
+  if (opened) $('#today').innerHTML = '';   // verse of the day shows only on the first screen
+  opened = true;
+  gen++; loaded = []; pagesEl.innerHTML = ''; $('#loadPrev').hidden = true;
+  setStatus(`<p>Loading page ${p}</p>`);
+  try {
+    await addPage(p, 'end');
+    // load the following page too, so a verse near the bottom can still scroll to the top
+    if (p < 604) await addPage(p + 1, 'end').catch(() => {});
+  }
+  catch (e) {
+    setStatus(offlineHelp());
+    $('#retry').onclick = () => openAt(p, s, a, how);
+    return;
+  }
+  setStatus('');
+  if (s) reveal(s, a, how); else window.scrollTo(0, 0);
+  onScroll();
+  fill();
+}
+// Keep loading pages below while the bottom sentinel is near the viewport
+async function fill() {
+  if (busy || !loaded.length) return;
+  busy = true;
+  try {
+    while (Math.max(...loaded) < 604 && $('#sentinel').getBoundingClientRect().top < innerHeight + 900) {
+      const g = gen;
+      await addPage(Math.max(...loaded) + 1, 'end');
+      if (g !== gen) break;
+    }
+  } catch (e) { toast('Could not load the next page'); }
+  busy = false;
+}
+new IntersectionObserver(es => { if (es[0].isIntersecting) fill(); }, { rootMargin: '900px 0px' }).observe($('#sentinel'));
+
+function reveal(s, a, how) {
+  const el = how === 'surah' ? document.getElementById('s-' + s) : document.getElementById(`v-${s}-${a}`);
+  if (!el) return;
+  el.scrollIntoView({ block: how === 'surah' ? 'start' : 'center' });
+  if (how !== 'surah' && how !== 'quiet') {
+    const els = verseEls(s, a);
+    els.forEach(x => x.classList.add('flash'));
+    setTimeout(() => els.forEach(x => x.classList.remove('flash')), 1800);
+  }
+}
+async function go(s, a, how) {
+  closeSide();
+  const p = pageOf(s, a);
+  if (loaded.includes(p)) { reveal(s, a, how); return; }
+  await openAt(p, s, a, how);
+}
+function goPage(p) {
+  if (p < 1 || p > 604) return;
+  closeSide();
+  const sec = pagesEl.querySelector(`.pg[data-p="${p}"]`);
+  if (sec) sec.scrollIntoView({ block: 'start' }); else openAt(p);
+}
+
+// ============ SCROLL TRACKING ============
+let ticking = false, saveT;
+addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; onScroll(); }); } }, { passive: true });
+function onScroll() {
+  const vs = pagesEl.getElementsByClassName('v');
+  if (!vs.length) return;
+  // binary search for the first verse whose bottom is below the header
+  let lo = 0, hi = vs.length - 1, idx = hi;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (vs[mid].getBoundingClientRect().bottom > 90) { idx = mid; hi = mid - 1; } else lo = mid + 1; }
+  const v = vs[idx], s = +v.dataset.s, a = +v.dataset.a, p = +v.closest('.pg').dataset.p;
+  const changedSurah = !cur || cur.s !== s;
+  cur = { s, a }; curPage = p;
+  $('#hS').textContent = `${s}. ${sName(s)}`;
+  $('#hM').textContent = `Verse ${a} · Page ${p} · Juz ${juzOf(s, a)}`;
+  if (tab === 'page' && +panel.querySelector('.grid .cur')?.textContent !== p) {
+    panel.querySelector('.grid .cur')?.classList.remove('cur');
+    panel.querySelector(`[data-go="p:${p}"]`)?.classList.add('cur');
+  }
+  if (changedSurah && tab === 'surah') {
+    panel.querySelector('.it.cur')?.classList.remove('cur');
+    panel.querySelector(`[data-go="s:${s}"]`)?.classList.add('cur');
+  }
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { last = { s, a, p, t: Date.now() }; put('qr.last', last); }, 700);
+}
+
+// ============ SIDEBAR ============
+function openSide() { $('#side').classList.add('open'); $('#scrim').hidden = false; }
+function closeSide() { $('#side').classList.remove('open'); $('#scrim').hidden = true; syncMenuBtn(); }
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  ({ surah: renderSurahs, juz: renderJuz, page: renderPages, sajda: renderSajda, saved: renderSaved })[t]();
+}
+function item(go, badge, title, sub, extra = '', cls = '') {
+  return `<button class="it${cls}" data-go="${go}">${badge}<span>${title}<small>${sub}</small></span>${extra || '<span></span>'}</button>`;
+}
+function renderSurahs() {
+  panel.innerHTML = `<input id="flt" type="search" placeholder="Filter surahs" aria-label="Filter surahs"><div id="sl"></div>`;
+  const f = $('#flt');
+  const draw = () => {
+    const q = norm(f.value);
+    $('#sl').innerHTML = surahs
+      .filter(x => !q || norm(`${x.number} ${x.englishName} ${x.englishNameTranslation}`).includes(q))
+      .map(x => item(`s:${x.number}`, `<span class="num">${x.number}</span>`, esc(x.englishName),
+        `${esc(x.englishNameTranslation)} · ${x.numberOfAyahs} verses`,
+        `<span class="an" lang="ar">${esc(x.name.replace(/^سُورَةُ\s+/, ''))}</span>`, cur && cur.s === x.number ? ' cur' : ''))
+      .join('') || '<p class="empty">No surah matches that name.</p>';
+  };
+  f.oninput = draw; draw();
+}
+function renderJuz() {
+  panel.innerHTML = juzRefs.map(([s, a], i) => item(`v:${s}:${a}`, `<span class="num">${i + 1}</span>`, `Juz ${i + 1}`,
+    `Starts at ${esc(sName(s))} ${s}:${a} · page ${pageOf(s, a)}`)).join('');
+}
+function renderPages() {
+  let g = '';
+  for (let i = 1; i <= 604; i++) g += `<button data-go="p:${i}"${i === curPage ? ' class="cur"' : ''}>${i}</button>`;
+  panel.innerHTML = `<form class="jump" id="pgF"><input id="pgIn" type="number" min="1" max="604" placeholder="Page 1 to 604" aria-label="Page number"><button>Go</button></form><div class="grid">${g}</div>`;
+  $('#pgF').onsubmit = e => { e.preventDefault(); const p = +$('#pgIn').value; if (p >= 1 && p <= 604) goPage(p); else toast('Pages run from 1 to 604'); };
+}
+function renderSajda() {
+  panel.innerHTML = '<p class="cap">Verses of prostration</p>' + sajdas.map(([s, a, ob], i) => item(`v:${s}:${a}`,
+    `<span class="num">${i + 1}</span>`, `${esc(sName(s))} ${s}:${a}`, ob ? 'Obligatory' : 'Recommended')).join('');
+}
+function renderSaved() {
+  let h = '<p class="cap">Last read</p>';
+  h += last ? item(`v:${last.s}:${last.a}`, `<span class="rn">${last.s}:${last.a}</span>`, esc(sName(last.s)), `Page ${last.p} · ${ago(last.t)}`)
+    : '<p class="empty">Your place is saved as you read.</p>';
+  const live = liveMarks();
+  h += `<p class="cap">Bookmarks (${live.length})${syncCode ? ' · shared' : ''}</p>`;
+  if (syncCode) h += `<p class="syncline ${syncState}">${esc(syncText())}</p>`;
+  h += live.length ? [...live].sort((x, y) => y.t - x.t).map(m => `<div class="row2">${item(`v:${m.s}:${m.a}`,
+      `<span class="rn">${m.s}:${m.a}</span>`, esc(sName(m.s)), `Saved ${ago(m.t)}`)}<button class="rm" data-rm="${m.s}:${m.a}" aria-label="Remove bookmark ${m.s}:${m.a}">${I.x}</button></div>`).join('')
+    : '<p class="empty">Tap any verse, then Bookmark, to keep it here.</p>';
+  panel.innerHTML = h;
+}
+function ago(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60);
+  if (h < 24) return h + (h === 1 ? ' hour ago' : ' hours ago');
+  const d = Math.round(h / 24);
+  return d + (d === 1 ? ' day ago' : ' days ago');
+}
+
+// ============ SEARCH ============
+$('#sf').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('#q').value.trim();
+  if (!q) return;
+  const m = q.match(/^(\d{1,3})\s*[:.\s]\s*(\d{1,3})$/);
+  if (m) {
+    const s = +m[1], a = +m[2];
+    if (surahs[s - 1] && a >= 1 && a <= surahs[s - 1].numberOfAyahs) { go(s, a); return; }
+    toast('That verse does not exist'); return;
+  }
+  if (/^\d{1,3}$/.test(q) && surahs[+q - 1]) { go(+q, 1, 'surah'); return; }
+
+  tab = 'search';
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('on'));
+  panel.innerHTML = '<p class="empty">Searching</p>';
+  const nq = norm(q);
+  const names = nq.length > 1 ? surahs.filter(x => norm(x.englishName + ' ' + x.englishNameTranslation).includes(nq)) : [];
+  const arabic = /[؀-ۿ]/.test(q);
+  const ed = arabic ? 'quran-simple-clean' : (S.showTr && S.trans ? S.trans : 'en.sahih');
+  let matches = [];
+  try { matches = (await json(`${API}/search/${encodeURIComponent(q)}/all/${ed}`)).matches || []; } catch (err) {}
+  if (tab !== 'search') return;
+  const re = new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  let h = '';
+  if (names.length) h += '<p class="cap">Surahs</p>' + names.map(x => item(`s:${x.number}`, `<span class="num">${x.number}</span>`, esc(x.englishName), esc(x.englishNameTranslation))).join('');
+  h += `<p class="cap">${matches.length ? matches.length + ' verses mention “' + esc(q) + '”' : 'No verses found for “' + esc(q) + '”'}</p>`;
+  h += matches.slice(0, 150).map(r => item(`v:${r.surah.number}:${r.numberInSurah}`, `<span class="rn">${r.surah.number}:${r.numberInSurah}</span>`,
+    esc(r.surah.englishName), esc(r.text).replace(re, '<mark>$&</mark>'))).join('');
+  if (matches.length > 150) h += '<p class="empty">Showing the first 150. Add a word to narrow it down.</p>';
+  panel.innerHTML = h;
+  panel.scrollTop = 0;
+};
+
+// ============ BOOKMARKS, COPY, LINKS ============
+function toggleMark(s, a) {
+  const m = marks.find(x => !x.del && x.s === s && x.a === a);
+  if (m) { m.del = true; m.t = Date.now(); } else marks.push({ id: rid(), s, a, t: Date.now() });
+  saveMarks();
+  verseEls(s, a).forEach(x => x.classList.toggle('bm', !m));
+  toast(!m ? `Bookmarked ${sName(s)} ${s}:${a}` : 'Bookmark removed');
+  if (tab === 'saved') renderSaved();
+}
+// Store locally, and if this person has joined a shared list, send the change
+function saveMarks() {
+  put('qr.marks', marks);
+  if (syncCode) { clearTimeout(pushT); pushT = setTimeout(() => sync(true), 400); }
+}
+// Redraw bookmark marks after changes arrive from someone else
+function refreshMarks() {
+  document.querySelectorAll('.bm').forEach(x => x.classList.remove('bm'));
+  for (const m of liveMarks()) verseEls(m.s, m.a).forEach(x => x.classList.add('bm'));
+  if (tab === 'saved') renderSaved();
+}
+function copy(text, msg) {
+  if (!navigator.clipboard) { toast('Copying is not available here'); return; }
+  navigator.clipboard.writeText(text).then(() => toast(msg), () => toast('The browser blocked copying'));
+}
+const verseLink = (s, a) => `${location.href.split('#')[0]}#v${s}-${a}`;
+function parseHash() {
+  const m = location.hash.match(/^#v?(\d{1,3})[-:](\d{1,3})$/);
+  if (!m) return null;
+  const s = +m[1], a = +m[2];
+  return surahs[s - 1] && a >= 1 && a <= surahs[s - 1].numberOfAyahs ? { s, a } : null;
+}
+addEventListener('hashchange', () => { const h = parseHash(); if (h) go(h.s, h.a); });
+
+// ============ AUDIO ============
+const au = new Audio();
+au.preload = 'auto';
+let now = null, lowTried = false;
+const reciter = () => RECITERS.find(r => r[0] === S.reciter) || RECITERS[0];
+const audioUrl = (n, b) => `https://cdn.islamic.network/quran/audio/${b}/${reciter()[0]}/${n}.mp3`;
+function play(el) {
+  document.querySelectorAll('.playing').forEach(x => x.classList.remove('playing'));
+  now = { n: +el.dataset.n, s: +el.dataset.s, a: +el.dataset.a };
+  verseEls(now.s, now.a).forEach(x => x.classList.add('playing'));
+  lowTried = false;
+  au.src = audioUrl(now.n, reciter()[2]);
+  au.play().catch(() => {});
+  $('#player').hidden = false;
+  document.body.classList.add('audio');
+  $('#pT').textContent = `${sName(now.s)} ${now.s}:${now.a}`;
+  $('#pR').textContent = reciter()[1];
+  if (S.follow) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function stopAudio() {
+  au.pause(); au.removeAttribute('src'); now = null;
+  document.querySelectorAll('.playing').forEach(x => x.classList.remove('playing'));
+  $('#player').hidden = true;
+  document.body.classList.remove('audio');
+}
+async function step(d) {
+  if (!now) return;
+  const find = n => pagesEl.querySelector(`.v[data-n="${n}"]`);
+  const target = now.n + d;
+  if (target < 1 || target > 6236) { stopAudio(); return; }
+  let t = find(target);
+  if (!t && find(now.n)) {
+    try { await addPage(d > 0 ? Math.max(...loaded) + 1 : Math.min(...loaded) - 1, d > 0 ? 'end' : 'start'); } catch (e) {}
+    t = find(target);
+  }
+  if (t) play(t); else stopAudio();
+}
+function setPlayIcon() { $('#pPlay').innerHTML = au.paused ? I.play : I.pause; }
+au.onplay = au.onpause = setPlayIcon;
+au.onended = () => { if (S.cont) step(1); else setPlayIcon(); };
+au.onerror = () => {
+  if (!now || !au.getAttribute('src')) return;
+  if (!lowTried) { lowTried = true; au.src = audioUrl(now.n, 64); au.play().catch(() => {}); }
+  else { toast('This recitation could not be loaded'); setPlayIcon(); }
+};
+setPlayIcon();
+$('#pPlay').onclick = () => { if (au.paused) au.play().catch(() => {}); else au.pause(); };
+$('#pNext').onclick = () => step(1);
+$('#pPrev').onclick = () => step(-1);
+$('#pX').onclick = stopAudio;
+
+// ============ AUTO-SCROLL ============
+let autoOn = false, paused = false, raf = 0, lt = 0, acc = 0, lock = null;
+function tick(t) {
+  const dt = Math.min(0.1, (t - lt) / 1000); lt = t;
+  acc += S.speed * dt;
+  const px = Math.floor(acc);
+  if (px > 0) { scrollBy(0, px); acc -= px; }
+  raf = requestAnimationFrame(tick);
+}
+function run(go) {
+  cancelAnimationFrame(raf);
+  if (go) { lt = performance.now(); acc = 0; raf = requestAnimationFrame(tick); }
+}
+function setPaused(p) {
+  paused = p;
+  run(autoOn && !p);
+  $('#spdPause').innerHTML = p ? I.play : I.pause;
+  $('#spdPause').classList.toggle('on', p);
+  $('#spdPause').setAttribute('aria-label', p ? 'Resume auto-scroll' : 'Pause auto-scroll');
+}
+function setAuto(on) {
+  autoOn = on;
+  $('#autoBtn').classList.toggle('on', on);
+  $('#autoBtn').setAttribute('aria-pressed', on);
+  $('#spd').hidden = !on;
+  document.body.classList.toggle('auto', on);
+  setPaused(false);
+  if (on) navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => {});
+  else if (lock) { lock.release().catch(() => {}); lock = null; }
+}
+function setSpeed(v) {
+  S.speed = Math.max(8, Math.min(120, Math.round(v)));
+  put('qr.settings', S);
+  applyLook();
+  $('#sSpeed').value = S.speed;
+}
+$('#autoBtn').onclick = () => setAuto(!autoOn);
+$('#spdR').oninput = e => setSpeed(+e.target.value);
+$('#spdDown').onclick = () => setSpeed(S.speed - 4);
+$('#spdUp').onclick = () => setSpeed(S.speed + 4);
+$('#spdPause').onclick = () => setPaused(!paused);
+$('#spdX').onclick = () => setAuto(false);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && autoOn && !lock) navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => {});
+});
+
+// ============ SETTINGS ============
+const FIELDS = { sTheme: 'theme', sFont: 'font', sAr: 'ar', sTr: 'tr', sTrans: 'trans', sShowTr: 'showTr', sTl: 'translit',
+  sRec: 'reciter', sCont: 'cont', sFollow: 'follow', sSpeed: 'speed' };
+const opts = list => list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+function applyLook() {
+  const r = document.documentElement;
+  if (S.theme === 'auto') r.removeAttribute('data-theme'); else r.dataset.theme = S.theme;
+  r.style.setProperty('--head', S.head);
+  document.querySelector('meta[name=theme-color]').content = S.head;
+  document.querySelectorAll('#sHead button').forEach(b => b.setAttribute('aria-checked', b.dataset.c === S.head));
+  r.style.setProperty('--arf', S.font + ',serif');
+  r.style.setProperty('--ars', S.ar + 'px');
+  r.style.setProperty('--trs', S.tr + 'px');
+  $('#oAr').textContent = S.ar + 'px';
+  $('#oTr').textContent = S.tr + 'px';
+  $('#oSp').textContent = S.speed + ' px/s';
+  $('#spdR').value = S.speed;
+  $('#spdO').innerHTML = `${S.speed}<small>px/s</small>`;
+}
+function fillSettings() {
+  $('#sHead').innerHTML = HEADS.map(([c, n]) => `<button type="button" role="radio" data-c="${c}" style="--c:${c}" aria-label="${n}" title="${n}" aria-checked="${c === S.head}"></button>`).join('');
+  $('#sFont').innerHTML = opts(FONTS);
+  $('#sTrans').innerHTML = opts(TRANS);
+  $('#sRec').innerHTML = opts(RECITERS);
+  for (const [id, k] of Object.entries(FIELDS)) {
+    const el = document.getElementById(id);
+    if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k];
+  }
+  $('#sTrans').disabled = !S.showTr;
+}
+let reloadT;
+function reloadHere() {
+  clearTimeout(reloadT);
+  reloadT = setTimeout(() => { if (cur) openAt(pageOf(cur.s, cur.a), cur.s, cur.a, 'quiet'); else openAt(curPage); }, 250);
+}
+$('#set').addEventListener('input', e => {
+  const k = FIELDS[e.target.id];
+  if (!k) return;
+  const el = e.target;
+  S[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  put('qr.settings', S);
+  applyLook();
+  $('#sTrans').disabled = !S.showTr;
+  if (k === 'trans' || k === 'showTr' || k === 'translit') reloadHere();
+  if (k === 'reciter' && now) { const v = document.getElementById(`v-${now.s}-${now.a}`); if (v) play(v); }
+});
+$('#sHead').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { S.head = b.dataset.c; put('qr.settings', S); applyLook(); } };
+$('#reset').onclick = () => { Object.assign(S, DEF); put('qr.settings', S); fillSettings(); applyLook(); reloadHere(); toast('Settings reset'); };
+// Opening Settings adds a history step, so the phone's back gesture or the browser's Back button closes it
+let setHist = false;
+function openSet() {
+  renderSync();
+  renderApp();
+  $('#set').hidden = false;
+  $('#setBack').focus();
+  try { history.pushState({ qrSettings: 1 }, ''); setHist = true; } catch (e) { setHist = false; }
+}
+function closeSet(fromHistory) {
+  if ($('#set').hidden) return;
+  $('#set').hidden = true;
+  if (setHist && fromHistory !== true) { setHist = false; try { history.back(); } catch (e) {} }
+  setHist = false;
+  $('#setBtn').focus();
+}
+addEventListener('popstate', () => { if (!$('#set').hidden) { setHist = false; closeSet(true); } });
+$('#setBtn').onclick = openSet;
+$('#setX').onclick = closeSet;
+$('#setBack').onclick = closeSet;
+$('#setDone').onclick = closeSet;
+$('#set').onclick = e => { if (e.target.id === 'set') closeSet(); };
+
+// ============ SHARED BOOKMARKS (LIVE SYNC) ============
+// Off unless SYNC is filled in AND this person starts or joins a shared list.
+// A shared list is one row in the database, reachable only with its 20-character code.
+let syncCode = get('qr.syncCode', ''), syncState = '', syncedAt = 0, pushT, sb = null, chan = null, libP = null;
+const syncReady = () => !!(SYNC.url && SYNC.key);
+const ALPH = 'abcdefghjkmnpqrstuvwxyz23456789';
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => ALPH[b % ALPH.length]).join('');
+const showCode = c => c.match(/.{1,4}/g).join('-');
+const cleanCode = c => String(c).toLowerCase().replace(/[^a-z0-9]/g, '');
+function syncText() {
+  if (syncState === 'busy') return 'Syncing';
+  if (syncState === 'off') return 'Offline. Changes will sync when you are back online.';
+  if (syncState === 'err') return 'Sync is not set up correctly. Check the SYNC settings in the file.';
+  return syncedAt ? `Live. Last synced ${ago(syncedAt)}.` : 'Live';
+}
+function loadLib() {
+  libP = libP || new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = SUPABASE_LIB; s.onload = res; s.onerror = () => { libP = null; rej(new Error('offline')); };
+    document.head.appendChild(s);
+  });
+  return libP.then(() => { sb = sb || window.supabase.createClient(SYNC.url, SYNC.key, { auth: { persistSession: false } }); return sb; });
+}
+// Send our bookmarks, get back the merged shared list. The server keeps the newest version of each bookmark.
+async function sync(announce, create = true) {
+  if (!syncReady() || !syncCode) return false;
+  setSyncState('busy');
+  try {
+    await loadLib();
+    const { data, error } = await sb.rpc('qr_sync', { p_code: syncCode, p_marks: marks, p_create: create });
+    if (error) throw error;
+    marks = Array.isArray(data) ? data : [];
+    put('qr.marks', marks);
+    refreshMarks();
+    syncedAt = Date.now();
+    setSyncState('');
+    if (announce) ping();
+    return true;
+  } catch (e) {
+    const msg = String(e?.message || e);
+    if (/not found/i.test(msg) && !create) { setSyncState(''); throw new Error('notfound'); }
+    setSyncState(/offline|fetch|network/i.test(msg) || !navigator.onLine ? 'off' : 'err');
+    return false;
+  }
+}
+function setSyncState(s) {
+  syncState = s;
+  if (!$('#set').hidden) renderSync();
+  const line = panel.querySelector('.syncline');
+  if (line) { line.className = 'syncline ' + s; line.textContent = syncText(); }
+}
+// Tell the others in the list to fetch the latest bookmarks
+function ping() { if (chan) chan.send({ type: 'broadcast', event: 'changed', payload: {} }); }
+// Live channel: when someone in the list changes a bookmark, the others fetch the update at once
+async function listen() {
+  if (chan) { sb.removeChannel(chan); chan = null; }
+  if (!syncCode) return;
+  try {
+    await loadLib();
+    chan = sb.channel('qr-' + syncCode, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'changed' }, () => sync(false))
+      .subscribe();
+  } catch (e) {}
+}
+async function startShare() {
+  syncCode = newCode();
+  put('qr.syncCode', syncCode);
+  renderSync();
+  if (await sync(false, true)) { await listen(); toast('Shared list created. Send the code to people you want to share with.'); }
+}
+async function joinShare(raw) {
+  const c = cleanCode(raw);
+  if (c.length !== 20) { toast('A sharing code has 20 letters and numbers'); return; }
+  syncCode = c;
+  renderSync();
+  try {
+    if (await sync(false, false)) { put('qr.syncCode', syncCode); await listen(); ping(); toast('Joined. Your bookmarks are now shared.'); }
+    else { syncCode = ''; renderSync(); toast('Could not connect. Try again in a moment.'); }
+  } catch (e) { syncCode = ''; renderSync(); toast('No shared list has that code'); }
+}
+function leaveShare() {
+  if (chan) { sb.removeChannel(chan); chan = null; }
+  syncCode = ''; syncedAt = 0; syncState = '';
+  put('qr.syncCode', '');
+  renderSync();
+  if (tab === 'saved') renderSaved();
+  toast('You left the shared list. Your bookmarks stay on this device.');
+}
+function renderSync() {
+  const box = $('#syncBox');
+  if (!syncReady()) {
+    box.innerHTML = '<p>Live sharing is not switched on in this copy of the app. To switch it on, follow the steps at the top of the file.</p>';
+  } else if (!syncCode) {
+    box.innerHTML = `<p>Off. Your bookmarks stay on this device. Start a shared list, or join one with a code someone sent you. Only people with the code can see or change a list.</p>
+      <div class="sbtns"><button class="sbtn" id="syStart">Start a shared list</button></div>
+      <form class="joinf" id="syJoin"><input id="syIn" type="text" placeholder="Paste a code to join" aria-label="Sharing code" autocomplete="off" spellcheck="false"><button class="sbtn">Join</button></form>`;
+    $('#syStart').onclick = startShare;
+    $('#syJoin').onsubmit = e => { e.preventDefault(); joinShare($('#syIn').value); };
+  } else {
+    box.innerHTML = `<div class="code"><b>${esc(showCode(syncCode))}</b><button class="sbtn" id="syCopy">Copy code</button></div>
+      <p class="syncline ${syncState}" style="padding:0 0 10px">${esc(syncText())} Anyone with this code sees and changes the same bookmarks.</p>
+      <div class="sbtns"><button class="sbtn alt" id="syNow">Sync now</button><button class="sbtn alt" id="syLeave">Leave shared list</button></div>`;
+    $('#syCopy').onclick = () => copy(`Join my Quran bookmarks with this code: ${showCode(syncCode)}`, 'Code copied');
+    $('#syNow').onclick = () => sync(true);
+    $('#syLeave').onclick = leaveShare;
+  }
+}
+// Catch up whenever the app comes back into view or online, and every 30 seconds as a backup
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncCode) sync(false); });
+addEventListener('online', () => { if (syncCode) sync(true); });
+setInterval(() => { if (syncCode && document.visibilityState === 'visible') sync(false); }, 30000);
+
+// ============ INSTALL AS AN APP ============
+// Works when the app is opened from a web link (https). The service worker also keeps pages you have read for offline use.
+let installEvt = null;
+const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; renderApp(); });
+addEventListener('appinstalled', () => { installEvt = null; renderApp(); toast('Installed. Look for Quran on your home screen.'); });
+function renderApp() {
+  const box = $('#appBox');
+  if (!box) return;
+  if (installed()) { box.innerHTML = '<p>Installed on this device. Pages you have read also open without internet.</p>'; return; }
+  if (!/^https?:$/.test(location.protocol)) {
+    box.innerHTML = '<p>To install this as an app, open it from its web link rather than as a file.</p>'; return;
+  }
+  if (installEvt) {
+    box.innerHTML = '<p>Add Quran Reader to your home screen. It opens full screen like any other app.</p><button class="sbtn" id="installBtn">Install app</button>';
+    $('#installBtn').onclick = async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; renderApp(); };
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  box.innerHTML = ios
+    ? '<p>On iPhone or iPad: tap Share in Safari, then Add to Home Screen.</p>'
+    : '<p>In Chrome, open the ⋮ menu and choose Install app or Add to Home screen.</p>';
+}
+
+// ============ VERSE OF THE DAY ============
+async function verseOfDay() {
+  const d = new Date(), key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  if (get('qr.todayHidden', '') === key) return;
+  const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+  const n = (day * 7919) % 6236 + 1;
+  const ed = S.showTr && S.trans ? S.trans : 'en.sahih';
+  try {
+    const [A, T] = await json(`${API}/ayah/${n}/editions/quran-uthmani,${ed}`);
+    const s = A.surah.number, a = A.numberInSurah;
+    $('#today').innerHTML = `<div class="today"><div class="th"><h2>Verse of the day</h2><button class="ib" id="tX" aria-label="Hide for today">${I.x}</button></div>
+      <p class="ar" lang="ar">${esc(cleanArabic(A))} <span class="end">${arNum(a)}</span></p>
+      <p class="tr">${esc(T.text)}</p>
+      <button class="more" data-go="v:${s}:${a}">${esc(A.surah.englishName)} ${s}:${a}, read in context</button></div>`;
+    $('#tX').onclick = () => { put('qr.todayHidden', key); $('#today').innerHTML = ''; };
+  } catch (e) {}
+}
+
+// ============ CLICKS AND KEYS ============
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]');
+  if (g) {
+    const [k, x, y] = g.dataset.go.split(':');
+    if (k === 's') go(+x, 1, 'surah');
+    else if (k === 'v') go(+x, +y);
+    else if (k === 'p') goPage(+x);
+    return;
+  }
+  const rm = e.target.closest('[data-rm]');
+  if (rm) { const [s, a] = rm.dataset.rm.split(':').map(Number); toggleMark(s, a); return; }
+});
+
+// ============ VERSE MENU ============
+let sel = null;
+function openMenu(s, a) {
+  closeMenu();
+  sel = { s, a };
+  verseEls(s, a).forEach(x => x.classList.add('sel'));
+  $('#vmT').textContent = `${sName(s)} ${s}:${a}`;
+  const tr = S.showTr ? trText.get(`${s}-${a}`) || '' : '';
+  $('#vmTr').textContent = tr;
+  $('#vmTr').hidden = !tr;
+  const on = isMarked(s, a);
+  $('#vmBm').classList.toggle('on', on);
+  $('#vmBm span').textContent = on ? 'Remove bookmark' : 'Bookmark';
+  const playingThis = now && now.s === s && now.a === a && !au.paused;
+  $('#vmPlay').innerHTML = (playingThis ? I.pause : I.play) + `<span>${playingThis ? 'Pause' : 'Play from here'}</span>`;
+  $('#vmMain').hidden = false;
+  $('#vmPick').hidden = true;
+  $('#vm').hidden = false;
+  document.body.classList.add('menu');
+}
+// Choose: a new bookmark, or move one of the existing bookmarks to this verse
+function showPicker() {
+  $('#vmList').innerHTML = [...liveMarks()].sort((x, y) => y.t - x.t).map(m =>
+    `<button class="pk" data-vm="move" data-from="${m.s}:${m.a}"><span class="rn">${m.s}:${m.a}</span><span>${esc(sName(m.s))}<small>Saved ${ago(m.t)}</small></span></button>`).join('');
+  $('#vmMain').hidden = true;
+  $('#vmPick').hidden = false;
+}
+function moveMark(fs, fa, s, a) {
+  const m = marks.find(x => !x.del && x.s === fs && x.a === fa);
+  if (!m) return;
+  verseEls(fs, fa).forEach(x => x.classList.remove('bm'));
+  m.s = s; m.a = a; m.t = Date.now();
+  saveMarks();
+  verseEls(s, a).forEach(x => x.classList.add('bm'));
+  toast(`Bookmark moved from ${fs}:${fa} to ${sName(s)} ${s}:${a}`);
+  if (tab === 'saved') renderSaved();
+}
+function closeMenu() {
+  if (!sel) return;
+  verseEls(sel.s, sel.a).forEach(x => x.classList.remove('sel'));
+  sel = null;
+  $('#vm').hidden = true;
+  document.body.classList.remove('menu');
+}
+$('#vm').onclick = e => {
+  e.stopPropagation();
+  if (e.target.closest('#vmX')) { closeMenu(); return; }
+  const b = e.target.closest('[data-vm]');
+  if (!b || !sel) return;
+  const { s, a } = sel, el = document.getElementById(`v-${s}-${a}`);
+  const k = b.dataset.vm;
+  if (k === 'bm') {
+    // already bookmarked: remove it. No bookmarks yet: just add one. Otherwise ask new or move.
+    if (isMarked(s, a) || !liveMarks().length) toggleMark(s, a);
+    else { showPicker(); return; }
+  }
+  else if (k === 'new') toggleMark(s, a);
+  else if (k === 'move') { const [fs, fa] = b.dataset.from.split(':').map(Number); moveMark(fs, fa, s, a); }
+  else if (k === 'back') { $('#vmPick').hidden = true; $('#vmMain').hidden = false; return; }
+  else if (k === 'play') {
+    if (now && now.s === s && now.a === a) { if (au.paused) au.play().catch(() => {}); else au.pause(); }
+    else if (el) play(el);
+  }
+  else if (k === 'copy') {
+    const ar = el ? el.firstChild.textContent.trim() : '', tr = trText.get(`${s}-${a}`) || '';
+    copy(`${ar}\n\n${S.showTr && tr ? tr + '\n' : ''}(Quran ${s}:${a})`, `Copied ${s}:${a}`);
+  }
+  else if (k === 'link') copy(verseLink(s, a), 'Link copied');
+  closeMenu();
+};
+// Tap a verse (Arabic or translation) to open its menu; tap anywhere else to close it
+pagesEl.addEventListener('click', e => {
+  const v = e.target.closest('.v,.tv');
+  if (!v) return;
+  if (window.getSelection && String(window.getSelection()).length > 1) return;  // user is selecting text
+  e.stopPropagation();
+  const [s, a] = (v.dataset.k || `${v.dataset.s}-${v.dataset.a}`).split('-').map(Number);
+  if (sel && sel.s === s && sel.a === a) closeMenu(); else openMenu(s, a);
+});
+pagesEl.addEventListener('keydown', e => {
+  const v = e.target.closest('.v');
+  if (v && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openMenu(+v.dataset.s, +v.dataset.a); $('#vmBm').focus(); }
+});
+document.addEventListener('click', e => { if (sel && !e.target.closest('#vm,#player,#spd')) closeMenu(); });
+$('#tabs').onclick = e => { const b = e.target.closest('.tab'); if (b) showTab(b.dataset.t); };
+const wide = () => matchMedia('(min-width:1000px)').matches;
+function setCollapsed(c) {
+  document.body.classList.toggle('collapsed', c);
+  put('qr.sideCollapsed', c);
+  syncMenuBtn();
+}
+function syncMenuBtn() {
+  const open = wide() ? !document.body.classList.contains('collapsed') : $('#side').classList.contains('open');
+  $('#menuBtn').setAttribute('aria-expanded', open);
+  $('#menuBtn').setAttribute('aria-label', open ? 'Hide contents' : 'Show contents');
+}
+$('#menuBtn').onclick = () => {
+  if (wide()) setCollapsed(!document.body.classList.contains('collapsed'));
+  else if ($('#side').classList.contains('open')) closeSide(); else openSide();
+  syncMenuBtn();
+};
+matchMedia('(min-width:1000px)').addEventListener('change', syncMenuBtn);
+document.body.classList.toggle('collapsed', !!get('qr.sideCollapsed', false));
+syncMenuBtn();
+$('#scrim').onclick = closeSide;
+$('#prevPg').onclick = () => goPage(curPage - 1);
+$('#nextPg').onclick = () => goPage(curPage + 1);
+$('#loadPrev').onclick = () => addPage(Math.min(...loaded) - 1, 'start').catch(() => toast('Could not load that page'));
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeMenu(); closeSet(); closeSide(); }
+  if (e.target.closest('input,select,textarea')) return;
+  if (autoOn && (e.key === '+' || e.key === '=')) setSpeed(S.speed + 4);
+  if (autoOn && (e.key === '-' || e.key === '_')) setSpeed(S.speed - 4);
+  if (autoOn && e.key.toLowerCase() === 'p') setPaused(!paused);
+  if (e.key === 'ArrowRight' && e.altKey) goPage(curPage + 1);
+  if (e.key === 'ArrowLeft' && e.altKey) goPage(curPage - 1);
+});
+
+// ============ START ============
+(async () => {
+  applyLook();
+  fillSettings();
+  setStatus('<p>Loading</p>');
+  try { await loadMeta(); }
+  catch (e) {
+    setStatus(offlineHelp());
+    $('#retry').onclick = () => location.reload();
+    return;
+  }
+  showTab('surah');
+  const h = parseHash();
+  if (h) await go(h.s, h.a);
+  else if (last && last.p) { await openAt(last.p, last.s, last.a, 'quiet'); toast(`Continuing at ${sName(last.s)} ${last.s}:${last.a}`); }
+  else await openAt(1);
+  verseOfDay();
+  if (syncCode && syncReady()) listen().then(() => sync(true));
+})();
+}
+</script>
+</body>
+</html>

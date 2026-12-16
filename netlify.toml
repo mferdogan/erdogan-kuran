@@ -1,0 +1,15 @@
+# Plain static site: publish these files as they are, no build step.
+[build]
+  publish = "."
+  command = ""
+
+# Phones always check for a newer version of the app's helper script
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
