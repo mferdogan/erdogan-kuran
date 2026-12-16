@@ -244,7 +244,7 @@ body.auto main{padding-inline-end:72px}
 </style>
 <div id="spd" hidden role="group" aria-label="Auto-scroll speed" data-i18n-aria="spd_group">
   <button class="ib" id="spdUp" aria-label="Faster" data-i18n-aria="faster"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
-  <input type="range" id="spdR" min="8" max="120" step="2" aria-label="Scroll speed" data-i18n-aria="spd_range" aria-orientation="vertical">
+  <input type="range" id="spdR" min="0" max="24" step="1" aria-label="Time per page" data-i18n-aria="spd_range" aria-orientation="vertical">
   <button class="ib" id="spdDown" aria-label="Slower" data-i18n-aria="slower"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
   <output id="spdO" aria-live="off"></output>
   <button class="ib" id="spdPause" aria-label="Pause auto-scroll"></button>
@@ -318,7 +318,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);justify-sel
     <h3 data-i18n="shared_h">Shared bookmarks</h3>
     <div id="syncBox"></div>
     <h3 data-i18n="auto_scroll">Auto-scroll</h3>
-    <label class="row"><span><span data-i18n="speed">Speed</span><output id="oSp"></output></span><input type="range" id="sSpeed" min="8" max="120" step="2"></label>
+    <label class="row"><span><span data-i18n="speed">Time per page</span><output id="oSp"></output></span><input type="range" id="sSpeed" min="0" max="24" step="1"></label>
     <button class="more" id="reset" data-i18n="reset">Reset to defaults</button>
     </div>
     <div class="sfoot"><button id="setDone" data-i18n="back_reading">Back to reading</button></div>
@@ -459,7 +459,7 @@ const L = {
     tab_surah: 'Surahs', tab_juz: 'Juz', tab_page: 'Pages', tab_sajda: 'Sajdah', tab_saved: 'Saved',
     credit: 'Text and translations from <a href="https://alquran.cloud/" target="_blank" rel="noopener">AlQuran.cloud</a>. Recitations from <a href="https://islamic.network/" target="_blank" rel="noopener">Islamic Network</a>.',
     show_prev: 'Show previous page', prev_verse: 'Previous verse', play_pause: 'Play or pause', next_verse: 'Next verse', stop_rec: 'Stop recitation',
-    spd_group: 'Auto-scroll speed', faster: 'Faster', slower: 'Slower', spd_range: 'Scroll speed', stop_auto: 'Stop auto-scroll',
+    spd_group: 'Auto-scroll speed', faster: 'Faster', slower: 'Slower', spd_range: 'Time per page', stop_auto: 'Stop auto-scroll',
     pause_auto: 'Pause auto-scroll', resume_auto: 'Resume auto-scroll',
     back: 'Back', close_settings: 'Close settings', reading: 'Reading', theme: 'Theme',
     theme_auto: 'Match device', theme_light: 'Light', theme_dark: 'Dark', head_colour: 'Header colour',
@@ -467,7 +467,7 @@ const L = {
     preview_tr: 'In the name of Allah, the Entirely Merciful, the Especially Merciful.',
     translation_h: 'Translation', show_tr: 'Show translation', translation: 'Translation', show_tl: 'Show transliteration',
     recitation: 'Recitation', reciter: 'Reciter', cont: 'Continue to next verse', follow: 'Follow the reciter',
-    app: 'App', shared_h: 'Shared bookmarks', speed: 'Speed', reset: 'Reset to defaults', back_reading: 'Back to reading',
+    app: 'App', shared_h: 'Shared bookmarks', speed: 'Time per page', per_page: x => `${x} per page`, page_short: '/page', reset: 'Reset to defaults', back_reading: 'Back to reading',
     verse_opts: 'Verse options', close: 'Close', bookmark: 'Bookmark', remove_bm: 'Remove bookmark', copy: 'Copy', copy_link: 'Copy link',
     play_here: 'Play from here', pause: 'Pause', new_bm: 'New bookmark', new_bm_sub: 'Keep your other bookmarks too', move_here: 'Or move a bookmark here',
     hide_contents: 'Hide contents', show_contents: 'Show contents',
@@ -533,7 +533,7 @@ const L = {
     tab_surah: 'Sureler', tab_juz: 'Cüz', tab_page: 'Sayfalar', tab_sajda: 'Secde', tab_saved: 'Kayıtlı',
     credit: 'Metin ve mealler <a href="https://alquran.cloud/" target="_blank" rel="noopener">AlQuran.cloud</a>, kıraatler <a href="https://islamic.network/" target="_blank" rel="noopener">Islamic Network</a> kaynaklıdır.',
     show_prev: 'Önceki sayfayı göster', prev_verse: 'Önceki âyet', play_pause: 'Oynat ya da duraklat', next_verse: 'Sonraki âyet', stop_rec: 'Kıraati durdur',
-    spd_group: 'Kaydırma hızı', faster: 'Daha hızlı', slower: 'Daha yavaş', spd_range: 'Kaydırma hızı', stop_auto: 'Otomatik kaydırmayı durdur',
+    spd_group: 'Kaydırma hızı', faster: 'Daha hızlı', slower: 'Daha yavaş', spd_range: 'Sayfa başına süre', stop_auto: 'Otomatik kaydırmayı durdur',
     pause_auto: 'Otomatik kaydırmayı duraklat', resume_auto: 'Otomatik kaydırmayı sürdür',
     back: 'Geri', close_settings: 'Ayarları kapat', reading: 'Okuma', theme: 'Tema',
     theme_auto: 'Cihaza uygun', theme_light: 'Açık', theme_dark: 'Koyu', head_colour: 'Başlık rengi',
@@ -541,7 +541,7 @@ const L = {
     preview_tr: "Rahmân ve Rahîm olan Allah'ın adıyla.",
     translation_h: 'Meal', show_tr: 'Meali göster', translation: 'Meal', show_tl: 'Okunuşu göster',
     recitation: 'Kıraat', reciter: 'Kâri', cont: 'Sonraki âyete geç', follow: 'Kâriyi takip et',
-    app: 'Uygulama', shared_h: 'Paylaşılan yer imleri', speed: 'Hız', reset: 'Varsayılanlara dön', back_reading: 'Okumaya dön',
+    app: 'Uygulama', shared_h: 'Paylaşılan yer imleri', speed: 'Sayfa başına süre', per_page: x => `sayfa başına ${x}`, page_short: '/sayfa', reset: 'Varsayılanlara dön', back_reading: 'Okumaya dön',
     verse_opts: 'Âyet seçenekleri', close: 'Kapat', bookmark: 'Yer imi ekle', remove_bm: 'Yer imini kaldır', copy: 'Kopyala', copy_link: 'Bağlantıyı kopyala',
     play_here: 'Buradan dinle', pause: 'Duraklat', new_bm: 'Yeni yer imi', new_bm_sub: 'Diğer yer imleriniz de kalır', move_here: 'Ya da bir yer imini buraya taşıyın',
     hide_contents: 'İçindekileri gizle', show_contents: 'İçindekileri göster',
@@ -619,7 +619,7 @@ const TR_NAMES = ['Fâtiha','Bakara','Âl-i İmrân','Nisâ','Mâide',"En'âm","
 // First visit: phones set to Turkish start in Turkish with the Diyanet translation
 const TR_DEVICE = /^tr/i.test(navigator.language || '');
 const DEF = { lang: TR_DEVICE ? 'tr' : 'en', theme: 'auto', head: '#0f4c5c', font: "'Amiri Quran'", ar: 34, tr: 17, trans: TR_DEVICE ? 'tr.diyanet' : 'en.sahih', showTr: true,
-  translit: false, reciter: 'ar.alafasy', cont: true, follow: true, speed: 30 };
+  translit: false, reciter: 'ar.alafasy', cont: true, follow: true, pageSec: 60 };
 
 const RTL = ['ar', 'ur', 'fa', 'ps', 'dv', 'ug', 'ku', 'sd'];
 
@@ -1143,10 +1143,23 @@ $('#pPrev').onclick = () => step(-1);
 $('#pX').onclick = stopAudio;
 
 // ============ AUTO-SCROLL ============
-let autoOn = false, paused = false, raf = 0, lt = 0, acc = 0, lock = null;
+// Speed is set as time per mushaf page. Each frame the app measures the height of the page being read
+// (Arabic, translation and any surah banner together) and moves height ÷ time, so every page takes the
+// chosen time whatever the font size. Taller pages scroll faster, shorter ones slower.
+const PAGE_TIMES = [15, 20, 30, 40, 45, 50, 60, 70, 80, 90, 100, 110, 120, 135, 150, 165, 180, 210, 240, 270, 300, 360, 420, 480, 600];
+const nearestStep = sec => PAGE_TIMES.reduce((b, v, i) => (Math.abs(v - sec) < Math.abs(PAGE_TIMES[b] - sec) ? i : b), 0);
+const fmtTime = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const sliderOf = sec => PAGE_TIMES.length - 1 - nearestStep(sec);      // slider top = fastest
+const secOfSlider = v => PAGE_TIMES[PAGE_TIMES.length - 1 - v];
+let autoOn = false, paused = false, raf = 0, lt = 0, acc = 0, lock = null, pgEl = null, pgNum = 0;
+function pagePxPerSec() {
+  if (pgNum !== curPage || !pgEl || !pgEl.isConnected) { pgEl = pagesEl.querySelector(`.pg[data-p="${curPage}"]`); pgNum = curPage; }
+  const h = pgEl ? pgEl.offsetHeight : innerHeight;
+  return h / (S.pageSec || 60);
+}
 function tick(t) {
   const dt = Math.min(0.1, (t - lt) / 1000); lt = t;
-  acc += S.speed * dt;
+  acc += pagePxPerSec() * dt;
   const px = Math.floor(acc);
   if (px > 0) { scrollBy(0, px); acc -= px; }
   raf = requestAnimationFrame(tick);
@@ -1172,16 +1185,18 @@ function setAuto(on) {
   if (on) navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => {});
   else if (lock) { lock.release().catch(() => {}); lock = null; }
 }
-function setSpeed(v) {
-  S.speed = Math.max(8, Math.min(120, Math.round(v)));
+function setPageSec(sec) {
+  S.pageSec = PAGE_TIMES[nearestStep(sec)];
   put('qr.settings', S);
   applyLook();
-  $('#sSpeed').value = S.speed;
 }
+// one step faster (-1) or slower (+1) through PAGE_TIMES
+const stepSpeed = d => setPageSec(PAGE_TIMES[Math.max(0, Math.min(PAGE_TIMES.length - 1, nearestStep(S.pageSec) + d))]);
 $('#autoBtn').onclick = () => setAuto(!autoOn);
-$('#spdR').oninput = e => setSpeed(+e.target.value);
-$('#spdDown').onclick = () => setSpeed(S.speed - 4);
-$('#spdUp').onclick = () => setSpeed(S.speed + 4);
+$('#spdR').oninput = e => setPageSec(secOfSlider(+e.target.value));
+$('#sSpeed').oninput = e => setPageSec(secOfSlider(+e.target.value));
+$('#spdDown').onclick = () => stepSpeed(1);
+$('#spdUp').onclick = () => stepSpeed(-1);
 $('#spdPause').onclick = () => setPaused(!paused);
 $('#spdX').onclick = () => setAuto(false);
 document.addEventListener('visibilitychange', () => {
@@ -1190,7 +1205,7 @@ document.addEventListener('visibilitychange', () => {
 
 // ============ SETTINGS ============
 const FIELDS = { sLang: 'lang', sTheme: 'theme', sFont: 'font', sAr: 'ar', sTr: 'tr', sTrans: 'trans', sShowTr: 'showTr', sTl: 'translit',
-  sRec: 'reciter', sCont: 'cont', sFollow: 'follow', sSpeed: 'speed' };
+  sRec: 'reciter', sCont: 'cont', sFollow: 'follow' };
 const opts = list => list.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
 function applyLook() {
   const r = document.documentElement;
@@ -1203,9 +1218,10 @@ function applyLook() {
   r.style.setProperty('--trs', S.tr + 'px');
   $('#oAr').textContent = S.ar + 'px';
   $('#oTr').textContent = S.tr + 'px';
-  $('#oSp').textContent = S.speed + ' px/s';
-  $('#spdR').value = S.speed;
-  $('#spdO').innerHTML = `${S.speed}<small>px/s</small>`;
+  if (!PAGE_TIMES.includes(S.pageSec)) S.pageSec = PAGE_TIMES[nearestStep(S.pageSec || 60)];
+  $('#oSp').textContent = t('per_page', fmtTime(S.pageSec));
+  $('#spdR').value = $('#sSpeed').value = sliderOf(S.pageSec);
+  $('#spdO').innerHTML = `${fmtTime(S.pageSec)}<small>${esc(t('page_short'))}</small>`;
 }
 function fillSettings() {
   $('#sHead').innerHTML = HEADS.map(([c], i) => { const n = esc(t('heads')[i]); return `<button type="button" role="radio" data-c="${c}" style="--c:${c}" aria-label="${n}" title="${n}" aria-checked="${c === S.head}"></button>`; }).join('');
@@ -1598,8 +1614,8 @@ $('#loadPrev').onclick = () => addPage(Math.min(...loaded) - 1, 'start').catch((
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeMenu(); closeSet(); closeSide(); }
   if (e.target.closest('input,select,textarea')) return;
-  if (autoOn && (e.key === '+' || e.key === '=')) setSpeed(S.speed + 4);
-  if (autoOn && (e.key === '-' || e.key === '_')) setSpeed(S.speed - 4);
+  if (autoOn && (e.key === '+' || e.key === '=')) stepSpeed(-1);
+  if (autoOn && (e.key === '-' || e.key === '_')) stepSpeed(1);
   if (autoOn && e.key.toLowerCase() === 'p') setPaused(!paused);
   if (e.key === 'ArrowRight' && e.altKey) goPage(curPage + 1);
   if (e.key === 'ArrowLeft' && e.altKey) goPage(curPage - 1);
