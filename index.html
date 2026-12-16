@@ -34,17 +34,20 @@
   Everything the reader saves (settings, bookmarks, last read) lives in the
   browser's localStorage under keys that start with "qr.".
 
-  Shared bookmarks (optional, off for everyone by default)
-  -------------------------------------------------------
-  People who want to share bookmarks live can start a shared list in
-  Settings and give its private code to others, who join with it. Nobody
-  else is affected. This copy is already connected to its Supabase project.
-  To point a copy at a different project, set it up once:
+  Accounts and groups (optional: the app works fully without signing in)
+  -----------------------------------------------------------------------
+  Signing in with Google keeps bookmarks, last-read place and settings the
+  same on every device. Bookmarks are private; each one can be shared with
+  any of your groups, which people join with an invite link. This copy is
+  already connected to its Supabase project and Google sign-in key.
+  To point a copy at a different project:
     1. Create a project at https://supabase.com
-    2. Open SQL Editor, paste supabase-setup.sql, press Run
-    3. Project Settings > API: copy the Project URL and the anon / publishable key
-    4. Paste both into SYNC near the top of the script below
-  Then give this same file to the people you share with.
+    2. Open SQL Editor, paste supabase-accounts.sql, press Run
+    3. Make a Google OAuth web client (Google Cloud > Google Auth Platform),
+       turn on Google in Supabase (Authentication > Sign In / Providers)
+       with its Client ID and secret, and set Supabase's Site URL to your site
+    4. Paste the Project URL and publishable key into SYNC, and the Google
+       Client ID into GOOGLE_CLIENT_ID, in the script below
 -->
 <style>
 :root{color-scheme:light dark;
@@ -277,14 +280,22 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);justify-sel
 .sw button[aria-checked=true]{outline:3px solid var(--gold);outline-offset:2px}
 #appBox{padding:8px 0 4px}
 #appBox p{margin:0 0 10px;color:var(--mute);font-size:14px}
-#syncBox{padding:8px 0 4px;font-size:15px}
-#syncBox p{margin:0 0 10px;color:var(--mute);font-size:14px}
+#acctBox,#groupBox{padding:8px 0 4px;font-size:15px}
+#acctBox p,#groupBox p{margin:0 0 10px;color:var(--mute);font-size:14px}
+.gbtn{min-height:44px;margin:4px 0 6px}
+.linkb{border:0;background:none;padding:8px 0;min-height:44px;color:inherit;text-decoration:underline;font-size:14px;text-align:start}
+.grp{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.grph{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.grph small{color:var(--mute);font-size:13px}
+.mem{list-style:none;margin:6px 0 10px;padding:0;display:grid;gap:2px}
+.mem li{display:flex;align-items:center;gap:4px;font-size:14px;min-height:38px}
+.mem .claim{margin-inline-start:auto}
 .code{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:var(--soft);margin-bottom:10px}
 .code b{font-size:19px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 .sbtns{display:flex;gap:8px;flex-wrap:wrap}
 .sbtns .sbtn.alt{background:var(--soft);color:var(--ink)}
 .joinf{display:flex;gap:8px;margin-top:4px}
-.joinf input{flex:1;text-transform:lowercase}
+.joinf input{flex:1}
 .syncline{font-size:13px;color:var(--mute);padding:0 8px 6px;margin:0}
 .syncline.off,.syncline.err{color:#c0392b}
 .prev{margin:16px 0 0;padding:14px;border-radius:12px;background:var(--soft)}
@@ -315,8 +326,10 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);justify-sel
     <label class="row"><span data-i18n="follow">Follow the reciter</span><input type="checkbox" id="sFollow"></label>
     <h3 data-i18n="app">App</h3>
     <div id="appBox"></div>
-    <h3 data-i18n="shared_h">Shared bookmarks</h3>
-    <div id="syncBox"></div>
+    <h3 data-i18n="account_h">Account</h3>
+    <div id="acctBox"></div>
+    <h3 data-i18n="groups_h">Groups</h3>
+    <div id="groupBox"></div>
     <h3 data-i18n="auto_scroll">Auto-scroll</h3>
     <label class="row"><span><span data-i18n="speed">Time per page</span><output id="oSp"></output></span><input type="range" id="sSpeed" min="0" max="24" step="1"></label>
     <button class="more" id="reset" data-i18n="reset">Reset to defaults</button>
@@ -353,6 +366,9 @@ body.menu #toast{bottom:auto;top:72px}
 .pk .rn{flex:none}
 #vmWho{margin:0 0 8px;font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
 #vmWho[hidden]{display:none}
+#vmShare{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+#vmShare[hidden]{display:none}
+#vmShare .lbl{font-size:13px;color:var(--mute);font-weight:600;margin-inline-end:2px}
 .claim{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:13px;font-weight:600;margin-inline-end:2px}
 .claim:hover{border-color:var(--head)}
 .hint{font-size:13px;color:var(--mute);padding:0 8px 8px;margin:0;line-height:1.5}
@@ -367,6 +383,7 @@ body.menu #toast{bottom:auto;top:72px}
   <div class="vmh"><b id="vmT"></b><button class="ib" id="vmX" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="vmMain">
   <p id="vmWho" hidden></p>
+  <div id="vmShare" hidden></div>
   <p id="vmTr" hidden></p>
   <div class="vmb">
     <button id="vmBm" data-vm="bm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Bookmark</span></button>
@@ -389,11 +406,11 @@ body.menu #toast{bottom:auto;top:72px}
 // ============ CONFIG ============
 const API = 'https://api.alquran.cloud/v1';
 
-// Shared bookmarks: fill these in to switch the feature on (see the notes at the top of the file).
+// Accounts and shared bookmarks: fill these in to switch them on (see the notes at the top of the file).
 // Leave them empty and the app works exactly the same, with bookmarks kept on each device only.
 const SYNC = {
   url: 'https://lcyiuayjsqpargoyfvzt.supabase.co',
-  key: 'sb_publishable_suUs7Qjq4abjeFbgJxeezA_WD8DKu5v',   // publishable key: safe in the page, the database only allows qr_sync
+  key: 'sb_publishable_suUs7Qjq4abjeFbgJxeezA_WD8DKu5v',   // publishable key: safe in the page, the database rules decide what anyone can see
 };
 const SUPABASE_LIB = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js';
 
@@ -526,8 +543,33 @@ const L = {
     hidden_count: n => `${n} hidden from your screen.`, show_again: 'Show again',
     mine: 'Mine', claim_aria: r => `Mark bookmark ${r} as yours`, claimed: 'Marked as yours',
     unknown_hint: 'Bookmarks marked Someone were made before names were added. Tap Mine on the ones you made.',
-    name_prompt: 'Add your name so everyone in the list can see whose bookmarks are whose.', add_name: 'Add your name',
+    name_prompt: 'Add your name so people in your groups can see whose bookmarks are whose.', add_name: 'Add your name',
     ios_chrome_tip: 'In Chrome on iPhone or iPad: tap the Share button in the address bar, scroll down to Add to Home Screen, then tap Add.',
+    account_h: 'Account', groups_h: 'Groups', sign_in: 'Sign in',
+    acct_intro: 'Sign in with Google to keep your bookmarks, last-read place and settings the same on every device, and to share bookmarks with groups.',
+    signin_other: 'Button not working? Sign in another way',
+    google_fail: 'Google sign-in could not load. Check the connection, or use the other way below.',
+    signing_in: 'Signing in', signin_fail: 'Sign-in did not work. Try again.',
+    signed_in_as: e => `Signed in as ${e}`, sign_out: 'Sign out', signed_out: 'Signed out. Your bookmarks stay safe in your account.',
+    welcome: n => `Signed in${n ? ' as ' + n : ''}. Your bookmarks now follow you to every device.`,
+    session_ended: 'You were signed out. Sign in again to keep syncing.',
+    synced: 'Synced', synced_ago: ago => `Synced ${ago}`, sync_err2: 'Could not sync. It will try again shortly.',
+    signin_hint: 'Sign in to keep these on all your devices and share them with groups.',
+    groups_out: 'Sign in to share bookmarks with family or friends. You choose which bookmarks each group sees.',
+    groups_intro: 'Your bookmarks are private. Tap a bookmarked verse to share it with a group. Only the people in that group see it, and only you can change it.',
+    no_groups: 'You are not in a group yet. Create one and send its invite link, or open a link someone sent you.',
+    group_name_ph: 'New group name, for example Family', create_group: 'Create group', group_name_needed: 'Give the group a name first',
+    group_made: n => `Group ${n} created. Copy its invite link and send it to the people you want in it.`,
+    members_n: n => `${n} ${n === 1 ? 'member' : 'members'}`, owner: 'manager', you_own: 'You manage this group',
+    copy_invite: 'Copy invite link', invite_text: (n, l) => `Join my Quran bookmark group "${n}": ${l}`, invite_copied: 'Invite link copied',
+    new_link: 'New link', new_link_q: 'Make a new invite link? The old link will stop working. People already in the group stay.', new_link_done: 'New invite link made and copied',
+    delete_group: 'Delete group', delete_q: n => `Delete ${n}? Everyone is removed, and bookmarks shared with it become private again.`, deleted_group: 'Group deleted',
+    leave_group: 'Leave group', leave_q: n => `Leave ${n}? Your bookmarks shared with it become private again.`, left_group: 'You left the group',
+    remove: 'Remove', remove_q: (p, n) => `Remove ${p} from ${n}?`, removed_member: 'Removed from the group',
+    joined_group: n => `You joined ${n}`, bad_invite: 'That invite link does not work any more. Ask for a new one.',
+    join_signin: 'Sign in with Google to join the group you were invited to.',
+    share_with: 'Share with', only_me: 'Only me', only_you: 'Only you', shared_to: x => `Shared with ${x}`, private_now: 'Only you can see this bookmark',
+    legacy_list: 'Sharing with codes has been replaced by groups. Sign in with Google, then create a group and send its invite link.',
   },
   tr: {
     app_name: "Kur'an Okuyucu", loading: 'Yükleniyor', contents: 'İçindekiler',
@@ -604,8 +646,33 @@ const L = {
     hidden_count: n => `${n} yer imi ekranınızdan gizli.`, show_again: 'Yeniden göster',
     mine: 'Benim', claim_aria: r => `${r} yer imini sizin olarak işaretle`, claimed: 'Sizin olarak işaretlendi',
     unknown_hint: "Biri olarak görünen yer imleri, adlar eklenmeden önce eklendi. Sizin eklediklerinizde Benim'e dokunun.",
-    name_prompt: 'Listedeki herkes yer imlerinin kime ait olduğunu görebilsin diye adınızı ekleyin.', add_name: 'Adınızı ekleyin',
+    name_prompt: 'Gruplarınızdakiler yer imlerinin kime ait olduğunu görebilsin diye adınızı ekleyin.', add_name: 'Adınızı ekleyin',
     ios_chrome_tip: "iPhone ya da iPad'de Chrome'da: adres çubuğundaki Paylaş düğmesine dokunun, aşağı kaydırıp Ana Ekrana Ekle'yi seçin, sonra Ekle'ye dokunun.",
+    account_h: 'Hesap', groups_h: 'Gruplar', sign_in: 'Giriş yap',
+    acct_intro: 'Yer imleriniz, kaldığınız yer ve ayarlarınız her cihazda aynı kalsın ve yer imlerini gruplarla paylaşabilin diye Google ile giriş yapın.',
+    signin_other: 'Düğme çalışmıyor mu? Başka yolla giriş yapın',
+    google_fail: 'Google girişi yüklenemedi. Bağlantıyı kontrol edin ya da aşağıdaki diğer yolu kullanın.',
+    signing_in: 'Giriş yapılıyor', signin_fail: 'Giriş yapılamadı. Tekrar deneyin.',
+    signed_in_as: e => `${e} ile giriş yapıldı`, sign_out: 'Çıkış yap', signed_out: 'Çıkış yapıldı. Yer imleriniz hesabınızda güvende.',
+    welcome: n => `Giriş yapıldı${n ? ': ' + n : ''}. Yer imleriniz artık her cihazda sizinle.`,
+    session_ended: 'Oturumunuz kapandı. Eşitlemeye devam etmek için yeniden giriş yapın.',
+    synced: 'Eşitlendi', synced_ago: ago => `Eşitlendi, ${ago}`, sync_err2: 'Eşitlenemedi. Birazdan tekrar denenecek.',
+    signin_hint: 'Bunları tüm cihazlarınızda görmek ve gruplarla paylaşmak için giriş yapın.',
+    groups_out: 'Yer imlerini ailenizle ya da arkadaşlarınızla paylaşmak için giriş yapın. Hangi yer imini hangi grubun göreceğini siz seçersiniz.',
+    groups_intro: 'Yer imleriniz size özeldir. Bir yer imini bir grupla paylaşmak için o âyete dokunun. Onu yalnızca o gruptakiler görür ve yalnızca siz değiştirebilirsiniz.',
+    no_groups: 'Henüz bir grupta değilsiniz. Bir grup oluşturup davet bağlantısını gönderin ya da size gönderilen bağlantıyı açın.',
+    group_name_ph: 'Yeni grup adı, örneğin Aile', create_group: 'Grup oluştur', group_name_needed: 'Önce gruba bir ad verin',
+    group_made: n => `${n} grubu oluşturuldu. Davet bağlantısını kopyalayıp gruba katmak istediğiniz kişilere gönderin.`,
+    members_n: n => `${n} üye`, owner: 'yönetici', you_own: 'Bu grubu siz yönetiyorsunuz',
+    copy_invite: 'Davet bağlantısını kopyala', invite_text: (n, l) => `Kur'an yer imi grubum "${n}" için bu bağlantıyla katıl: ${l}`, invite_copied: 'Davet bağlantısı kopyalandı',
+    new_link: 'Yeni bağlantı', new_link_q: 'Yeni bir davet bağlantısı oluşturulsun mu? Eski bağlantı artık çalışmaz. Gruptakiler grupta kalır.', new_link_done: 'Yeni davet bağlantısı oluşturuldu ve kopyalandı',
+    delete_group: 'Grubu sil', delete_q: n => `${n} silinsin mi? Herkes çıkarılır ve bu grupla paylaşılan yer imleri yeniden size özel olur.`, deleted_group: 'Grup silindi',
+    leave_group: 'Gruptan ayrıl', leave_q: n => `${n} grubundan ayrılmak istiyor musunuz? Bu grupla paylaştığınız yer imleri yeniden size özel olur.`, left_group: 'Gruptan ayrıldınız',
+    remove: 'Çıkar', remove_q: (p, n) => `${p}, ${n} grubundan çıkarılsın mı?`, removed_member: 'Gruptan çıkarıldı',
+    joined_group: n => `${n} grubuna katıldınız`, bad_invite: 'Bu davet bağlantısı artık çalışmıyor. Yeni bir bağlantı isteyin.',
+    join_signin: 'Davet edildiğiniz gruba katılmak için Google ile giriş yapın.',
+    share_with: 'Paylaş', only_me: 'Yalnızca ben', only_you: 'Yalnızca siz', shared_to: x => `Paylaşıldı: ${x}`, private_now: 'Bu yer imini yalnızca siz görürsünüz',
+    legacy_list: 'Kodla paylaşımın yerini gruplar aldı. Google ile giriş yapın, sonra bir grup oluşturup davet bağlantısını gönderin.',
   },
 };
 // Turkish surah names, in order
@@ -643,7 +710,8 @@ const I = {
   hide: svg('<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3.2 4.3M6.1 6.1C3.9 7.6 2.5 9.7 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.6-1.2"/>'),
 };
 const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
-const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let quiet = false;   // true while applying settings that came from your account, so they are not sent straight back
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} if (!quiet && (k === 'qr.settings' || k === 'qr.last')) onLocalChange(k); };
 const arNum = n => n.toLocaleString('ar-EG', { useGrouping: false });
 // Lower-case, drop accents and Turkish letters (ç ğ ı ş ö ü â) so 'kehf', 'yasin' or 'Âl-i İmrân' all match
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ı/g, 'i')
@@ -659,13 +727,22 @@ const S = { ...DEF, ...get('qr.settings', {}) };
 // Bookmarks: [{id, s, a, t, del?}]. t is the time of the last change. A removed bookmark keeps
 // its id with del:true so the removal also reaches people you share with.
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
-// Who is using this device: a random id that never changes, and the name they choose for shared lists
-let me = get('qr.me', null);
-if (!me || !me.id) { me = { id: rid(), name: '' }; put('qr.me', me); }
-// Bookmarks made before owners existed belong to this person, unless they came from a shared list
+// This device: a random id that never changes. Used for bookmarks while nobody is signed in.
+const device = get('qr.me', null)?.id ? get('qr.me', null) : { id: rid(), name: '' };
+put('qr.me', device);
+// The signed-in account {id, email, name}, or null. Its sign-in itself is kept by the Supabase library.
+const AUTH_KEY = 'sb-' + ((SYNC.url.match(/^https:\/\/([^.]+)\./) || [])[1] || 'x') + '-auth-token';
+let acct = get('qr.acct', null);
+try { if (acct && !localStorage.getItem(AUTH_KEY)) { acct = null; put('qr.acct', null); } } catch (e) {}
+// Who "you" are right now: the account when signed in, otherwise this device
+let me = acct ? { id: acct.id, name: acct.name || '' } : device;
+let groups = acct ? get('qr.groups', []) : [];   // [{id, name, owner, invite, members: [{id, name}]}]
+let names = new Map();                            // person id -> name, from your groups
+for (const g of groups) for (const m of g.members || []) if (m.name) names.set(m.id, m.name);
+// Bookmarks made before owners existed belong to this device, unless they came from an old shared list
 const inSharedList = !!get('qr.syncCode', '');
 let marks = get('qr.marks', []).map(m => (m.id ? m : { ...m, id: rid() }))
-  .map(m => (m.who || inSharedList ? m : { ...m, who: me.id, by: me.name }));
+  .map(m => (m.who || inSharedList ? m : { ...m, who: device.id, by: device.name }));
 const liveMarks = () => marks.filter(m => !m.del);
 // Other people's bookmarks you chose to hide. Kept on this device only: they stay for everyone else.
 let hidden = new Set(get('qr.hidden', []));
@@ -753,7 +830,7 @@ const PALETTE = ['#2f7fd1', '#2e9d5b', '#d1495b', '#8a5cc2', '#e07b28', '#1f9a9a
 const hashId = s => [...String(s)].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7);
 const colourOf = who => !who ? '#8a8f98' : who === me.id ? 'var(--gold)' : PALETTE[hashId(who) % PALETTE.length];
 const textOn = who => (who === me.id ? '#1c2a4a' : '#fff');
-const whoName = m => (m.who === me.id ? t('you') : (m.by || t('someone')));
+const whoName = m => (m.who === me.id ? t('you') : (names.get(m.who) || m.by || t('someone')));
 const dot = who => `<i class="dot" style="--c:${colourOf(who)}"></i>`;
 // All bookmarks on a verse, yours first
 const marksAt = (s, a) => seenMarks().filter(m => m.s === s && m.a === a)
@@ -972,10 +1049,11 @@ function renderSaved() {
     : `<p class="empty">${esc(t('place_saved'))}</p>`;
   const all = liveMarks(), live = seenMarks(), hiddenN = all.length - live.length;
   // Show names and colours once anyone else's bookmarks are in the list
-  const shared = !!syncCode || all.some(m => m.who !== me.id);
-  h += `<p class="cap">${esc(t('bms', live.length, !!syncCode))}</p>`;
-  if (syncCode) h += `<p class="syncline ${syncState}">${esc(syncText())}</p>`;
-  if (syncCode && !me.name) h += `<p class="hint">${esc(t('name_prompt'))} <button class="claim" data-addname="1">${esc(t('add_name'))}</button></p>`;
+  const shared = all.some(m => m.who !== me.id), grouped = !!acct && groups.length > 0;
+  h += `<p class="cap">${esc(t('bms', live.length, false))}</p>`;
+  if (acct) h += `<p class="syncline ${syncState}">${esc(syncText())}</p>`;
+  else if (syncReady()) h += `<p class="hint">${esc(t('signin_hint'))} <button class="claim" data-signin="1">${esc(t('sign_in'))}</button></p>`;
+  if (grouped && !acct.name) h += `<p class="hint">${esc(t('name_prompt'))} <button class="claim" data-addname="1">${esc(t('add_name'))}</button></p>`;
   if (shared && live.some(m => !m.who)) h += `<p class="hint">${esc(t('unknown_hint'))}</p>`;
   if (hiddenN) h += `<p class="hint">${esc(t('hidden_count', hiddenN))} <button class="claim" data-unhide="1">${esc(t('show_again'))}</button></p>`;
   let shown = live;
@@ -995,7 +1073,8 @@ function renderSaved() {
   }
   h += shown.length ? [...shown].sort((x, y) => y.t - x.t).map(m => `<div class="row2">${item(`v:${m.s}:${m.a}`,
       `<span class="rn">${m.s}:${m.a}</span>`, esc(sName(m.s)),
-      shared ? `${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}` : esc(t('saved_ago', ago(m.t))))}${m.who ? '' : `<button class="claim" data-claim="${esc(m.id)}" aria-label="${esc(t('claim_aria', m.s + ':' + m.a))}">${esc(t('mine'))}</button>`}${m.who === me.id
+      grouped && m.who === me.id ? `${dot(m.who)}${esc(shareNames(m) || t('only_you'))} · ${esc(ago(m.t))}`
+        : shared ? `${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}` : esc(t('saved_ago', ago(m.t))))}${m.who ? '' : `<button class="claim" data-claim="${esc(m.id)}" aria-label="${esc(t('claim_aria', m.s + ':' + m.a))}">${esc(t('mine'))}</button>`}${m.who === me.id
         ? `<button class="rm" data-rm="${esc(m.id)}" aria-label="${esc(t('remove_bm_aria', m.s + ':' + m.a))}" title="${esc(t('remove_bm'))}">${I.x}</button>`
         : `<button class="rm" data-hide="${esc(m.id)}" aria-label="${esc(t('hide_aria', m.s + ':' + m.a))}" title="${esc(t('hide_aria', m.s + ':' + m.a))}">${I.hide}</button>`}</div>`).join('')
     : `<p class="empty">${esc(t('empty_bm'))}</p>`;
@@ -1047,8 +1126,8 @@ $('#sf').onsubmit = async e => {
 // ============ BOOKMARKS, COPY, LINKS ============
 function toggleMark(s, a) {
   const m = myMarkAt(s, a);
-  if (m) { m.del = true; m.t = Date.now(); } else marks.push({ id: rid(), s, a, t: Date.now(), who: me.id, by: me.name });
-  saveMarks();
+  if (m) { m.del = true; m.t = Date.now(); } else marks.push({ id: rid(), s, a, t: Date.now(), who: me.id, share: [] });
+  saveMarks(m ? m.id : marks[marks.length - 1].id);
   applyMarkEls(s, a);
   toast(!m ? t('bookmarked', `${sName(s)} ${s}:${a}`) : t('bm_removed'));
   if (tab === 'saved') renderSaved();
@@ -1060,7 +1139,7 @@ function removeMark(id) {
   if (!m) return;
   if (m.who !== me.id) { hideMark(id); return; }   // never someone else's
   m.del = true; m.t = Date.now();
-  saveMarks();
+  saveMarks(m.id);
   applyMarkEls(m.s, m.a);
   toast(t('bm_removed'));
   if (tab === 'saved') renderSaved();
@@ -1082,24 +1161,25 @@ function showHidden() {
 }
 // Take ownership of a bookmark that was made before names existed
 function claimMark(id) {
-  if (!me.name) { askName(); return; }
   const m = marks.find(x => x.id === id && !x.del);
   if (!m) return;
   m.who = me.id; m.by = me.name; m.t = Date.now();
-  saveMarks();
+  saveMarks(m.id);
   applyMarkEls(m.s, m.a);
   toast(t('claimed'));
   if (tab === 'saved') renderSaved();
 }
-// Open Settings at the name box
+// Open Settings at the name box (or the sign-in button)
 function askName() {
+  if (!acct) { askSignIn(); return; }
   openSet();
   setTimeout(() => { toast(t('name_needed')); const n = $('#syName'); if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); } }, 60);
 }
-// Store locally, and if this person has joined a shared list, send the change
-function saveMarks() {
-  put('qr.marks', marks);
-  if (syncCode) { clearTimeout(pushT); pushT = setTimeout(() => sync(true), 400); }
+// Store locally, and when signed in send the changed bookmarks to the account
+function saveMarks(...ids) {
+  for (const id of ids) dirty.add(id);
+  saveLocal();
+  if (acct) { clearTimeout(pushT); pushT = setTimeout(() => fullSync(true), 400); }
 }
 // Redraw bookmark marks after changes arrive from someone else
 function refreshMarks() {
@@ -1286,7 +1366,7 @@ $('#reset').onclick = () => { Object.assign(S, DEF, { lang: S.lang }); put('qr.s
 // Opening Settings adds a history step, so the phone's back gesture or the browser's Back button closes it
 let setHist = false;
 function openSet() {
-  renderSync();
+  renderAccount();
   renderApp();
   $('#set').hidden = false;
   $('#setBack').focus();
@@ -1306,139 +1386,400 @@ $('#setBack').onclick = closeSet;
 $('#setDone').onclick = closeSet;
 $('#set').onclick = e => { if (e.target.id === 'set') closeSet(); };
 
-// ============ SHARED BOOKMARKS (LIVE SYNC) ============
-// Off unless SYNC is filled in AND this person starts or joins a shared list.
-// A shared list is one row in the database, reachable only with its 20-character code.
-let syncCode = get('qr.syncCode', ''), syncState = '', syncedAt = 0, pushT, sb = null, chan = null, libP = null;
+// ============ ACCOUNT, GROUPS AND SYNC ============
+// Sign in with Google and your bookmarks, last-read place and main settings follow you to every
+// device. Every bookmark is private until you share it with one of your groups. Groups are joined
+// with an invite link. The database itself enforces who can see and change what.
+const GOOGLE_CLIENT_ID = '61657139583-egi4h592fn0d0hjc6hb52lbmctj1r7kj.apps.googleusercontent.com';
+const GSI_LIB = 'https://accounts.google.com/gsi/client';
+// Settings that follow you between devices (text sizes stay per device, since screens differ)
+const SYNCED = ['lang', 'theme', 'head', 'font', 'trans', 'showTr', 'translit', 'reciter', 'cont', 'follow', 'pageSec'];
+let dirty = new Set(get('qr.dirty', []));      // ids of your bookmarks changed since the last sync
+let sb = null, libP = null, gsiP = null, chans = new Map(), syncState = '', syncedAt = 0, pushT, privT, pullT, syncing = null;
 const syncReady = () => !!(SYNC.url && SYNC.key);
-const ALPH = 'abcdefghjkmnpqrstuvwxyz23456789';
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => ALPH[b % ALPH.length]).join('');
-const showCode = c => c.match(/.{1,4}/g).join('-');
-const cleanCode = c => String(c).toLowerCase().replace(/[^a-z0-9]/g, '');
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.async = true; s.onload = res; s.onerror = () => { s.remove(); rej(new Error('offline')); };
+    document.head.appendChild(s);
+  });
+}
+function client() {
+  libP = libP || loadScript(SUPABASE_LIB).catch(e => { libP = null; throw e; });
+  return libP.then(() => {
+    if (!sb) {
+      sb = window.supabase.createClient(SYNC.url, SYNC.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce', storageKey: AUTH_KEY } });
+      sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && acct) setTimeout(() => signedOutHere(true), 0); });
+    }
+    return sb;
+  });
+}
 function syncText() {
   if (syncState === 'busy') return t('syncing');
   if (syncState === 'off') return t('sync_off');
-  if (syncState === 'err') return t('sync_err');
-  return syncedAt ? t('live_ago', ago(syncedAt)) : t('live');
+  if (syncState === 'err') return t('sync_err2');
+  return syncedAt ? t('synced_ago', ago(syncedAt)) : t('synced');
 }
-function loadLib() {
-  libP = libP || new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = SUPABASE_LIB; s.onload = res; s.onerror = () => { libP = null; rej(new Error('offline')); };
-    document.head.appendChild(s);
-  });
-  return libP.then(() => { sb = sb || window.supabase.createClient(SYNC.url, SYNC.key, { auth: { persistSession: false } }); return sb; });
+function setSyncState(s) {
+  syncState = s;
+  document.querySelectorAll('.syncline').forEach(l => { l.className = 'syncline ' + s; l.textContent = syncText(); });
 }
-// Send our bookmarks, get back the merged shared list. The server keeps the newest version of each bookmark.
-async function sync(announce, create = true) {
-  if (!syncReady() || !syncCode) return false;
+const fromRow = r => ({ id: r.id, s: r.s, a: r.a, t: +r.t, who: r.user_id, share: r.shared_with || [], del: !!r.deleted });
+function rebuildNames() {
+  names = new Map();
+  for (const g of groups) for (const m of g.members || []) if (m.name) names.set(m.id, m.name);
+}
+
+// ---- signing in ----
+async function sha256hex(s) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
+}
+const isDark = () => S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+async function renderGoogleBtn(el) {
+  try {
+    gsiP = gsiP || loadScript(GSI_LIB).catch(e => { gsiP = null; throw e; });
+    await gsiP;
+    // The nonce ties Google's answer to this sign-in, so a stolen answer cannot be replayed
+    const raw = rid() + rid() + rid() + rid();
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, nonce: await sha256hex(raw), use_fedcm_for_prompt: true,
+      callback: r => finishGoogle(r.credential, raw) });
+    if (!el.isConnected) return;
+    el.innerHTML = '';
+    google.accounts.id.renderButton(el, { type: 'standard', theme: isDark() ? 'filled_black' : 'outline', size: 'large',
+      text: 'signin_with', shape: 'pill', locale: S.lang, width: Math.max(200, Math.min(320, el.clientWidth || 320)) });
+  } catch (e) {
+    if (el.isConnected) el.innerHTML = `<p>${esc(t('google_fail'))}</p>`;
+  }
+}
+async function finishGoogle(token, nonce) {
+  toast(t('signing_in'));
+  try {
+    await client();
+    const { data, error } = await sb.auth.signInWithIdToken({ provider: 'google', token, nonce });
+    if (error) throw error;
+    await onSignedIn(data.user);
+  } catch (e) { toast(t('signin_fail')); }
+}
+// The other way: go to Google's page and come back (for browsers where the button does not work)
+async function signInRedirect() {
+  try {
+    await client();
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+    if (error) throw error;
+  } catch (e) { toast(t('signin_fail')); }
+}
+async function finishRedirect() {
+  const q = new URLSearchParams(location.search), code = q.get('code');
+  if (!code && !q.get('error')) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (!code) { toast(t('signin_fail')); return; }
+  try {
+    await client();
+    const { data, error } = await sb.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    await onSignedIn(data.user);
+  } catch (e) { toast(t('signin_fail')); }
+}
+async function onSignedIn(user) {
+  const first = !acct || acct.id !== user.id;
+  const md = user.user_metadata || {};
+  const gname = String(md.full_name || md.name || '').trim().slice(0, 40);
+  if (first) {
+    // Bring this device's own bookmarks into the account, as private bookmarks.
+    // Bookmarks that came from other people through the old code lists are left behind.
+    const legacy = !!get('qr.syncCode', '');
+    const own = marks.filter(m => !m.del && (m.who === device.id || (!m.who && !legacy)));
+    marks = own.map(m => ({ id: /^[0-9a-f]{16}$/.test(m.id) ? m.id : rid(), s: m.s, a: m.a, t: m.t || Date.now(), who: user.id, share: [] }));
+    dirty = new Set(marks.map(m => m.id));
+    hidden.clear(); put('qr.hidden', []);
+    put('qr.syncCode', '');
+    acct = { id: user.id, email: user.email || '', name: device.name || gname, nameDirty: false };
+  }
+  acct.email = user.email || acct.email;
+  me = { id: acct.id, name: acct.name };
+  put('qr.acct', acct);
+  saveLocal();
+  refreshMarks();
+  renderAccount();
+  await fullSync(true);
+  if (!acct) return;
+  // A name the account never had: use the one from Google
+  if (!acct.name && gname) await setMyName(gname, true);
+  toast(t('welcome', acct.name));
+  renderAccount();
+  const pj = get('qr.pendingJoin', '');
+  if (pj) joinGroup(pj);
+}
+async function signOut() {
+  if (dirty.size) await fullSync(false);
+  try { await client(); await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+  signedOutHere(false);
+}
+// Leave the account on this device. Its bookmarks stay safe in the account.
+function signedOutHere(expired) {
+  if (!acct) return;
+  for (const c of chans.values()) sb?.removeChannel(c);
+  chans.clear();
+  try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+  acct = null; put('qr.acct', null);
+  groups = []; put('qr.groups', []); rebuildNames();
+  marks = []; dirty.clear(); saveLocal();
+  hidden.clear(); put('qr.hidden', []);
+  me = device; syncedAt = 0; syncState = '';
+  refreshMarks();
+  renderAccount();
+  toast(t(expired ? 'session_ended' : 'signed_out'));
+}
+function saveLocal() { put('qr.marks', marks); put('qr.dirty', [...dirty]); }
+
+// ---- syncing ----
+// Get everything you can see, keep the newest copy of each of your bookmarks, and send yours that changed.
+function fullSync(announce) {
+  if (!acct || !syncReady()) return Promise.resolve(false);
+  if (syncing) { syncing.again = syncing.again || announce || true; return syncing.p; }
+  const run = { again: false };
+  run.p = (async () => {
+    let ok = await syncOnce(announce);
+    while (run.again && acct) { const a = run.again === true ? false : run.again; run.again = false; ok = await syncOnce(a); }
+    return ok;
+  })().finally(() => { syncing = null; });
+  syncing = run;
+  return run.p;
+}
+async function syncOnce(announce) {
+  if (!navigator.onLine) { setSyncState('off'); return false; }
   setSyncState('busy');
   try {
-    await loadLib();
-    const { data, error } = await sb.rpc('qr_sync', { p_code: syncCode, p_marks: marks, p_create: create, p_who: me.id });
-    if (error) throw error;
-    marks = Array.isArray(data) ? data : [];
-    put('qr.marks', marks);
+    await client();
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { signedOutHere(true); return false; }
+    // name
+    if (acct.nameDirty) {
+      const r = await sb.from('kp_profiles').upsert({ user_id: acct.id, name: acct.name, updated_at: new Date().toISOString() });
+      if (r.error) throw r.error;
+      acct.nameDirty = false; put('qr.acct', acct);
+    } else {
+      const r = await sb.from('kp_profiles').select('name').eq('user_id', acct.id).maybeSingle();
+      if (r.error) throw r.error;
+      if (r.data?.name && r.data.name !== acct.name) { acct.name = me.name = r.data.name; put('qr.acct', acct); }
+      if (!r.data && acct.name) {
+        const w = await sb.from('kp_profiles').upsert({ user_id: acct.id, name: acct.name, updated_at: new Date().toISOString() });
+        if (w.error) throw w.error;
+      }
+    }
+    // groups and the names of the people in them
+    const gi = await sb.rpc('kp_my_group_info');
+    if (gi.error) throw gi.error;
+    groups = Array.isArray(gi.data) ? gi.data : [];
+    put('qr.groups', groups); rebuildNames();
+    const mine = new Set(groups.map(g => g.id));
+    // bookmarks
+    const bm = await sb.from('kp_bookmarks').select('id,user_id,s,a,shared_with,deleted,t');
+    if (bm.error) throw bm.error;
+    const local = new Map(marks.filter(m => m.who === acct.id).map(m => [m.id, m]));
+    const out = [];
+    for (const r of bm.data || []) {
+      if (r.user_id === acct.id) {
+        const l = local.get(r.id); local.delete(r.id);
+        if (l && l.t > +r.t) { out.push(l); dirty.add(l.id); } else { out.push(fromRow(r)); if (!(l && l.t === +r.t && dirty.has(l.id))) dirty.delete(r.id); }
+      } else out.push(fromRow(r));
+    }
+    for (const l of local.values()) if (!l.del) { out.push(l); dirty.add(l.id); } else dirty.delete(l.id);
+    // a group you are no longer in cannot see your bookmarks any more
+    for (const m of out) if (m.who === acct.id && (m.share || []).some(g => !mine.has(g))) { m.share = m.share.filter(g => mine.has(g)); dirty.add(m.id); }
+    const rows = out.filter(m => m.who === acct.id && dirty.has(m.id))
+      .map(m => ({ id: m.id, user_id: acct.id, s: m.s, a: m.a, shared_with: m.share || [], deleted: !!m.del, t: m.t }));
+    if (rows.length) {
+      const up = await sb.from('kp_bookmarks').upsert(rows, { onConflict: 'id' });
+      if (up.error) throw up.error;
+    }
+    dirty.clear();
+    marks = out;
+    saveLocal();
     refreshMarks();
+    // settings and last-read place
+    const pv = await sb.from('kp_private').select('data').eq('user_id', acct.id).maybeSingle();
+    if (pv.error) throw pv.error;
+    const d = pv.data?.data || {}, st = get('qr.settingsT', 0);
+    if (d.st && d.st > st && d.s) applyRemoteSettings(d.s, d.st);
+    if (d.last && d.last.s && (!last || d.last.t > last.t)) { last = d.last; quietPut('qr.last', last); if (tab === 'saved') renderSaved(); }
+    if (!pv.data || st > (d.st || 0) || (last && (!d.last || last.t > d.last.t))) await pushPrivate();
+    await relisten();
+    if (announce && rows.length) ping();
     syncedAt = Date.now();
     setSyncState('');
-    if (announce) ping();
+    if (!$('#set').hidden) renderGroups();
     return true;
   } catch (e) {
     const msg = String(e?.message || e);
-    if (/not found/i.test(msg) && !create) { setSyncState(''); throw new Error('notfound'); }
     setSyncState(/offline|fetch|network/i.test(msg) || !navigator.onLine ? 'off' : 'err');
     return false;
   }
 }
-function setSyncState(s) {
-  syncState = s;
-  if (!$('#set').hidden) renderSync();
-  const line = panel.querySelector('.syncline');
-  if (line) { line.className = 'syncline ' + s; line.textContent = syncText(); }
+function quietPut(k, v) { quiet = true; put(k, v); quiet = false; }
+function applyRemoteSettings(s, st) {
+  const langWas = S.lang;
+  for (const k of SYNCED) if (k in s) S[k] = s[k];
+  quietPut('qr.settings', S);
+  try { localStorage.setItem('qr.settingsT', JSON.stringify(st)); } catch (e) {}
+  if (S.lang !== langWas) { quiet = true; onLangChange(); quiet = false; }
+  else { fillSettings(); applyLook(); reloadHere(); }
 }
-// Tell the others in the list to fetch the latest bookmarks
-function ping() { if (chan) chan.send({ type: 'broadcast', event: 'changed', payload: {} }); }
-// Live channel: when someone in the list changes a bookmark, the others fetch the update at once
-async function listen() {
-  if (chan) { sb.removeChannel(chan); chan = null; }
-  if (!syncCode) return;
-  try {
-    await loadLib();
-    chan = sb.channel('qr-' + syncCode, { config: { broadcast: { self: false } } })
-      .on('broadcast', { event: 'changed' }, () => sync(false))
-      .subscribe();
-  } catch (e) {}
+async function pushPrivate() {
+  if (!acct || !sb) return;
+  const s = {};
+  for (const k of SYNCED) s[k] = S[k];
+  try { await sb.from('kp_private').upsert({ user_id: acct.id, data: { s, st: get('qr.settingsT', 0), last }, updated_at: new Date().toISOString() }); } catch (e) {}
 }
-// Your name is shown next to your bookmarks for everyone in the list. Changing it updates your bookmarks.
-function setMyName(raw) {
-  const n = String(raw).trim().slice(0, 24);
-  if (n === me.name) return;
-  me.name = n; put('qr.me', me);
-  const now2 = Date.now();
-  for (const m of marks) if (m.who === me.id && m.by !== n) { m.by = n; m.t = now2; }
-  saveMarks();
+// Called whenever settings or the last-read place are saved on this device
+function onLocalChange(k) {
+  if (k === 'qr.settings') { try { localStorage.setItem('qr.settingsT', JSON.stringify(Date.now())); } catch (e) {} }
+  if (!acct) return;
+  clearTimeout(privT);
+  privT = setTimeout(pushPrivate, k === 'qr.last' ? 15000 : 1500);
+}
+// Live updates: a content-free nudge on your own channel and each group's channel makes the others fetch
+async function relisten() {
+  const want = acct ? ['kp-u-' + acct.id, ...groups.map(g => 'kp-g-' + g.id)] : [];
+  for (const [n, c] of chans) if (!want.includes(n)) { sb.removeChannel(c); chans.delete(n); }
+  for (const n of want) if (!chans.has(n)) {
+    chans.set(n, sb.channel(n, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'changed' }, () => { clearTimeout(pullT); pullT = setTimeout(() => fullSync(false), 300); })
+      .subscribe());
+  }
+}
+function ping() { for (const c of chans.values()) c.send({ type: 'broadcast', event: 'changed', payload: {} }).catch?.(() => {}); }
+
+// ---- your name ----
+async function setMyName(raw, quietly) {
+  const n = String(raw).trim().slice(0, 40);
+  if (!acct || n === acct.name) return;
+  acct.name = me.name = n; acct.nameDirty = true; put('qr.acct', acct);
   refreshMarks();
-  if (n) toast(t('name_saved'));
+  if (!quietly && n) toast(t('name_saved'));
+  await fullSync(true);
 }
-function needName() {
-  if (me.name) return false;
-  toast(t('name_needed'));
-  $('#syName')?.focus();
+
+// ---- groups ----
+async function rpc(name, args) {
+  await client();
+  const { data, error } = await sb.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+const inviteLink = g => `${location.origin}${location.pathname}#join-${g.invite}`;
+const groupErr = e => toast(/invite not found/i.test(String(e?.message)) ? t('bad_invite') : t('connect_fail'));
+async function afterGroupChange() { await fullSync(false); ping(); renderGroups(); if (tab === 'saved') renderSaved(); }
+async function createGroup(name) {
+  name = String(name).trim();
+  if (!name) { toast(t('group_name_needed')); return; }
+  try { const g = await rpc('kp_create_group', { p_name: name }); await afterGroupChange(); toast(t('group_made', g.name)); }
+  catch (e) { groupErr(e); }
+}
+async function joinGroup(token) {
+  put('qr.pendingJoin', '');
+  try { const g = await rpc('kp_join_group', { p_invite: token }); await afterGroupChange(); toast(t('joined_group', g.name)); }
+  catch (e) { groupErr(e); }
+}
+async function groupAction(k, g, u) {
+  try {
+    if (k === 'copy') { copy(t('invite_text', g.name, inviteLink(g)), t('invite_copied')); return; }
+    if (k === 'newlink') {
+      if (!confirm(t('new_link_q'))) return;
+      g.invite = await rpc('kp_new_invite', { p_group: g.id });
+      copy(t('invite_text', g.name, inviteLink(g)), t('new_link_done'));
+      await afterGroupChange(); return;
+    }
+    if (k === 'del') { if (!confirm(t('delete_q', g.name))) return; ping(); await rpc('kp_delete_group', { p_group: g.id }); await afterGroupChange(); toast(t('deleted_group')); return; }
+    if (k === 'leave') { if (!confirm(t('leave_q', g.name))) return; ping(); await rpc('kp_leave_group', { p_group: g.id }); await afterGroupChange(); toast(t('left_group')); return; }
+    if (k === 'kick') {
+      const who = (g.members.find(m => m.id === u) || {}).name || t('someone');
+      if (!confirm(t('remove_q', who, g.name))) return;
+      await rpc('kp_remove_member', { p_group: g.id, p_user: u }); await afterGroupChange(); toast(t('removed_member'));
+    }
+  } catch (e) { groupErr(e); }
+}
+// Share one of your bookmarks with a group, or make it private again ('' = only me)
+function setShare(id, g) {
+  const m = marks.find(x => x.id === id && !x.del);
+  if (!m) return;
+  const sh = new Set(m.share || []);
+  if (!g) sh.clear(); else if (sh.has(g)) sh.delete(g); else sh.add(g);
+  m.share = [...sh]; m.t = Date.now();
+  saveMarks(m.id);
+  toast(sh.size ? t('shared_to', shareNames(m)) : t('private_now'));
+  if (tab === 'saved') renderSaved();
+}
+const shareNames = m => (m.share || []).map(g => (groups.find(x => x.id === g) || {}).name).filter(Boolean).join(', ');
+
+// ---- Settings: Account and Groups ----
+function renderAccount() {
+  const box = $('#acctBox');
+  if (!box) return;
+  if (!syncReady()) { box.innerHTML = `<p>${esc(t('sync_disabled'))}</p>`; renderGroups(); return; }
+  if (!acct) {
+    box.innerHTML = (get('qr.syncCode', '') ? `<p>${esc(t('legacy_list'))}</p>` : '')
+      + `<p>${esc(t('acct_intro'))}</p><div class="gbtn" id="gBtn"></div><button class="linkb" id="gAlt">${esc(t('signin_other'))}</button>`;
+    $('#gAlt').onclick = signInRedirect;
+    renderGoogleBtn($('#gBtn'));
+  } else {
+    box.innerHTML = `<p>${esc(t('signed_in_as', acct.email || acct.name))}</p>
+      <label class="row"><span>${esc(t('your_name'))}</span><input id="syName" type="text" maxlength="40" value="${esc(acct.name)}" placeholder="${esc(t('name_ph'))}" autocomplete="name"></label>
+      <p class="syncline ${syncState}" style="padding:10px 0">${esc(syncText())}</p>
+      <div class="sbtns"><button class="sbtn alt" id="acSync">${esc(t('sync_now'))}</button><button class="sbtn alt" id="acOut">${esc(t('sign_out'))}</button></div>`;
+    $('#syName').onchange = e => setMyName(e.target.value);
+    $('#acSync').onclick = () => fullSync(true);
+    $('#acOut').onclick = signOut;
+  }
+  renderGroups();
+}
+function renderGroups() {
+  const box = $('#groupBox');
+  if (!box) return;
+  if (!acct) { box.innerHTML = `<p>${esc(t('groups_out'))}</p>`; return; }
+  const typed = $('#gName')?.value || '';
+  let h = `<p>${esc(t(groups.length ? 'groups_intro' : 'no_groups'))}</p>`;
+  for (const g of groups) {
+    const own = g.owner === acct.id, mem = g.members || [];
+    h += `<div class="grp"><div class="grph"><b>${esc(g.name)}</b><small>${esc(own ? t('you_own') : t('members_n', mem.length))}</small></div><ul class="mem">`
+      + mem.map(m => `<li>${dot(m.id)}<span>${esc(m.id === acct.id ? t('you') : (m.name || t('someone')))}${m.id === g.owner ? ` · ${esc(t('owner'))}` : ''}</span>`
+        + (own && m.id !== acct.id ? `<button class="claim" data-gact="kick" data-g="${esc(g.id)}" data-u="${esc(m.id)}">${esc(t('remove'))}</button>` : '') + '</li>').join('')
+      + `</ul><div class="sbtns"><button class="sbtn" data-gact="copy" data-g="${esc(g.id)}">${esc(t('copy_invite'))}</button>`
+      + (own ? `<button class="sbtn alt" data-gact="newlink" data-g="${esc(g.id)}">${esc(t('new_link'))}</button><button class="sbtn alt" data-gact="del" data-g="${esc(g.id)}">${esc(t('delete_group'))}</button>`
+        : `<button class="sbtn alt" data-gact="leave" data-g="${esc(g.id)}">${esc(t('leave_group'))}</button>`) + '</div></div>';
+  }
+  h += `<form class="joinf" id="gNew"><input id="gName" type="text" maxlength="40" placeholder="${esc(t('group_name_ph'))}" aria-label="${esc(t('group_name_ph'))}" autocomplete="off"><button class="sbtn">${esc(t('create_group'))}</button></form>`;
+  box.innerHTML = h;
+  $('#gName').value = typed;
+  $('#gNew').onsubmit = e => { e.preventDefault(); const v = $('#gName').value; $('#gName').value = ''; createGroup(v); };
+}
+$('#groupBox').onclick = e => {
+  const b = e.target.closest('[data-gact]');
+  if (!b) return;
+  const g = groups.find(x => x.id === b.dataset.g);
+  if (g) groupAction(b.dataset.gact, g, b.dataset.u);
+};
+// Open Settings at the Account section with a message
+function askSignIn(msg) {
+  openSet();
+  setTimeout(() => { $('#acctBox').scrollIntoView({ block: 'center' }); if (msg) toast(msg); }, 80);
+}
+// An invite link: #join-<token>
+function checkJoin() {
+  const j = location.hash.match(/^#join-([0-9a-f]{32})$/);
+  if (!j) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!syncReady()) return true;
+  if (acct) joinGroup(j[1]);
+  else { put('qr.pendingJoin', j[1]); askSignIn(t('join_signin')); }
   return true;
 }
-async function startShare() {
-  if (needName()) return;
-  syncCode = newCode();
-  put('qr.syncCode', syncCode);
-  renderSync();
-  if (await sync(false, true)) { await listen(); toast(t('share_created')); }
-}
-async function joinShare(raw) {
-  if (needName()) return;
-  const c = cleanCode(raw);
-  if (c.length !== 20) { toast(t('code_len')); return; }
-  syncCode = c;
-  renderSync();
-  try {
-    if (await sync(false, false)) { put('qr.syncCode', syncCode); await listen(); ping(); toast(t('joined')); }
-    else { syncCode = ''; renderSync(); toast(t('connect_fail')); }
-  } catch (e) { syncCode = ''; renderSync(); toast(t('no_list')); }
-}
-function leaveShare() {
-  if (chan) { sb.removeChannel(chan); chan = null; }
-  syncCode = ''; syncedAt = 0; syncState = '';
-  put('qr.syncCode', '');
-  renderSync();
-  if (tab === 'saved') renderSaved();
-  toast(t('left'));
-}
-function renderSync() {
-  const box = $('#syncBox');
-  const nameRow = `<label class="row"><span>${esc(t('your_name'))}</span><input id="syName" type="text" maxlength="24" value="${esc(me.name)}" placeholder="${esc(t('name_ph'))}" autocomplete="nickname"></label>`;
-  if (!syncReady()) {
-    box.innerHTML = `<p>${esc(t('sync_disabled'))}</p>`;
-  } else if (!syncCode) {
-    box.innerHTML = `${nameRow}<p style="margin-top:10px">${esc(t('sync_intro'))}</p>
-      <div class="sbtns"><button class="sbtn" id="syStart">${esc(t('start_list'))}</button></div>
-      <form class="joinf" id="syJoin"><input id="syIn" type="text" placeholder="${esc(t('join_ph'))}" aria-label="${esc(t('code_aria'))}" autocomplete="off" spellcheck="false"><button class="sbtn">${esc(t('join'))}</button></form>`;
-    $('#syStart').onclick = startShare;
-    $('#syJoin').onsubmit = e => { e.preventDefault(); joinShare($('#syIn').value); };
-  } else {
-    box.innerHTML = `${nameRow}<div class="code" style="margin-top:10px"><b>${esc(showCode(syncCode))}</b><button class="sbtn" id="syCopy">${esc(t('copy_code'))}</button></div>
-      <p class="syncline ${syncState}" style="padding:0 0 10px">${esc(syncText())} ${esc(t('code_note'))}</p>
-      <div class="sbtns"><button class="sbtn alt" id="syNow">${esc(t('sync_now'))}</button><button class="sbtn alt" id="syLeave">${esc(t('leave'))}</button></div>`;
-    $('#syCopy').onclick = () => copy(t('invite', showCode(syncCode)), t('code_copied'));
-    $('#syNow').onclick = () => sync(true);
-    $('#syLeave').onclick = leaveShare;
-  }
-  const nm = $('#syName');
-  if (nm) nm.onchange = () => setMyName(nm.value);
-}
+addEventListener('hashchange', checkJoin);
 // Catch up whenever the app comes back into view or online, and every 30 seconds as a backup
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncCode) sync(false); });
-addEventListener('online', () => { if (syncCode) sync(true); });
-setInterval(() => { if (syncCode && document.visibilityState === 'visible') sync(false); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && acct) fullSync(false); });
+addEventListener('online', () => { if (acct) fullSync(true); });
+setInterval(() => { if (acct && document.visibilityState === 'visible') fullSync(false); }, 30000);
 
 // ============ INSTALL AS AN APP ============
 // Works when the app is opened from a web link (https). The service worker also keeps pages you have read for offline use.
@@ -1500,7 +1841,7 @@ function onLangChange() {
   applyLang();
   fillSettings();
   applyLook();
-  renderSync();
+  renderAccount();
   renderApp();
   syncMenuBtn();
   if (autoOn) setPaused(paused);
@@ -1528,6 +1869,7 @@ document.addEventListener('click', e => {
   const cl = e.target.closest('[data-claim]');
   if (cl) { claimMark(cl.dataset.claim); return; }
   if (e.target.closest('[data-addname]')) { askName(); return; }
+  if (e.target.closest('[data-signin]')) { askSignIn(); return; }
   const pf = e.target.closest('[data-pf]');
   if (pf) { peopleFilter = pf.dataset.pf; renderSaved(); return; }
 });
@@ -1545,7 +1887,14 @@ function openMenu(s, a) {
   const ms = marksAt(s, a), others = ms.some(m => m.who !== me.id);
   $('#vmWho').innerHTML = others ? ms.map(m => `<span>${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}</span>`).join('') : '';
   $('#vmWho').hidden = !others;
-  const on = !!myMarkAt(s, a);
+  const mine = myMarkAt(s, a), sh = $('#vmShare');
+  if (acct && mine && groups.length) {
+    const set = new Set(mine.share || []);
+    sh.innerHTML = `<span class="lbl">${esc(t('share_with'))}</span><button class="chip${set.size ? '' : ' on'}" data-share="" aria-pressed="${!set.size}">${esc(t('only_me'))}</button>`
+      + groups.map(g => `<button class="chip${set.has(g.id) ? ' on' : ''}" data-share="${esc(g.id)}" aria-pressed="${set.has(g.id)}">${esc(g.name)}</button>`).join('');
+    sh.hidden = false;
+  } else { sh.innerHTML = ''; sh.hidden = true; }
+  const on = !!mine;
   $('#vmBm').classList.toggle('on', on);
   $('#vmBm span').textContent = t(on ? 'remove_bm' : 'bookmark');
   const playingThis = now && now.s === s && now.a === a && !au.paused;
@@ -1567,7 +1916,7 @@ function moveMark(id, s, a) {
   if (!m) return;
   const fs = m.s, fa = m.a;
   m.s = s; m.a = a; m.t = Date.now();
-  saveMarks();
+  saveMarks(m.id);
   applyMarkEls(fs, fa);
   applyMarkEls(s, a);
   toast(t('moved', `${fs}:${fa}`, `${sName(s)} ${s}:${a}`));
@@ -1583,17 +1932,22 @@ function closeMenu() {
 $('#vm').onclick = e => {
   e.stopPropagation();
   if (e.target.closest('#vmX')) { closeMenu(); return; }
+  const shb = e.target.closest('[data-share]');
+  if (shb && sel) { const m = myMarkAt(sel.s, sel.a); if (m) { setShare(m.id, shb.dataset.share); openMenu(sel.s, sel.a); } return; }
   const b = e.target.closest('[data-vm]');
   if (!b || !sel) return;
   const { s, a } = sel, el = document.getElementById(`v-${s}-${a}`);
   const k = b.dataset.vm;
   if (k === 'bm') {
     // already bookmarked: remove it. No bookmarks yet: just add one. Otherwise ask new or move.
-    if (myMarkAt(s, a) || !myMarks().length) toggleMark(s, a);
+    const had = !!myMarkAt(s, a);
+    if (had || !myMarks().length) { toggleMark(s, a); if (!had && acct && groups.length) { openMenu(s, a); return; } }
     else { showPicker(); return; }
   }
-  else if (k === 'new') toggleMark(s, a);
-  else if (k === 'move') moveMark(b.dataset.from, s, a);
+  else if (k === 'new' || k === 'move') {
+    if (k === 'new') toggleMark(s, a); else moveMark(b.dataset.from, s, a);
+    if (acct && groups.length) { openMenu(s, a); return; }
+  }
   else if (k === 'back') { $('#vmPick').hidden = true; $('#vmMain').hidden = false; return; }
   else if (k === 'play') {
     if (now && now.s === s && now.a === a) { if (au.paused) au.play().catch(() => {}); else au.pause(); }
@@ -1669,12 +2023,13 @@ document.addEventListener('keydown', e => {
     return;
   }
   showTab('surah');
-  const h = parseHash();
+  const joining = checkJoin();
+  const h = joining ? null : parseHash();
   if (h) await go(h.s, h.a);
   else if (last && last.p) { await openAt(last.p, last.s, last.a, 'quiet'); toast(t('continuing', `${sName(last.s)} ${last.s}:${last.a}`)); }
   else await openAt(1);
   verseOfDay();
-  if (syncCode && syncReady()) listen().then(() => sync(true));
+  if (syncReady()) { if (acct) fullSync(true); finishRedirect(); }
 })();
 }
 </script>

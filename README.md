@@ -1,7 +1,7 @@
 # Erdogan's Kuran Project
 
 A Quran reader web app: Arabic text, translations, transliteration, recitation audio,
-search, bookmarks (with optional live sharing), auto-scroll, and offline reading of pages
+search, bookmarks, optional Google sign-in (bookmarks and settings on every device, sharing chosen bookmarks with groups), auto-scroll, and offline reading of pages
 already opened. Installable on phones as an app.
 
 Live site: https://erdogan-kuran.netlify.app
@@ -11,7 +11,9 @@ Live site: https://erdogan-kuran.netlify.app
 - `manifest.webmanifest`, `icon-*.png`, `apple-touch-icon.png` - app name and icons for installing
 - `sw.js` - background script for installing and offline reading
 - `netlify.toml` - tells Netlify to publish these files as they are (no build step)
-- `supabase-setup.sql` - one-time database setup for shared bookmarks (already applied)
+- `supabase-accounts.sql` - database setup for accounts, groups and bookmarks (already applied)
+- `supabase-setup.sql` - setup for the old code-based shared lists (no longer used by the app)
+- `privacy.html` - privacy page, linked from the Google sign-in screen
 
 ## Data sources
 Text and translations: https://alquran.cloud · Recitations: https://islamic.network
