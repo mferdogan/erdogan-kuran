@@ -17,4 +17,5 @@ Live site: https://erdogan-kuran.netlify.app
 Text and translations: https://alquran.cloud · Recitations: https://islamic.network
 
 ## Publishing
-Every change pushed to the `main` branch is published automatically by Netlify.
+Every change pushed to the `main` branch is published automatically by Netlify,
+usually within a minute. Earlier versions stay listed under Deploys in Netlify and can be restored there.
