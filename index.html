@@ -521,6 +521,9 @@ const L = {
     your_name: 'Your name', name_ph: 'Shown next to your bookmarks', name_saved: 'Name saved',
     name_needed: 'Add your name first, so everyone can see whose bookmarks are whose',
     all_people: n => `All (${n})`, others_bm: x => `Removed ${x}'s bookmark`,
+    hide_aria: r => `Hide bookmark ${r} from your screen`, the_others: 'the others',
+    hidden_toast: x => `Hidden from your screen only. It stays for ${x}.`,
+    hidden_count: n => `${n} hidden from your screen.`, show_again: 'Show again',
     mine: 'Mine', claim_aria: r => `Mark bookmark ${r} as yours`, claimed: 'Marked as yours',
     unknown_hint: 'Bookmarks marked Someone were made before names were added. Tap Mine on the ones you made.',
     name_prompt: 'Add your name so everyone in the list can see whose bookmarks are whose.', add_name: 'Add your name',
@@ -596,6 +599,9 @@ const L = {
     your_name: 'Adınız', name_ph: 'Yer imlerinizin yanında görünür', name_saved: 'Ad kaydedildi',
     name_needed: 'Önce adınızı yazın, böylece yer imlerinin kime ait olduğu görünsün',
     all_people: n => `Tümü (${n})`, others_bm: x => `${x} adlı kişinin yer imi kaldırıldı`,
+    hide_aria: r => `${r} yer imini ekranınızdan gizle`, the_others: 'diğerleri',
+    hidden_toast: x => `Yalnızca sizin ekranınızdan gizlendi. ${x} için kalıyor.`,
+    hidden_count: n => `${n} yer imi ekranınızdan gizli.`, show_again: 'Yeniden göster',
     mine: 'Benim', claim_aria: r => `${r} yer imini sizin olarak işaretle`, claimed: 'Sizin olarak işaretlendi',
     unknown_hint: "Biri olarak görünen yer imleri, adlar eklenmeden önce eklendi. Sizin eklediklerinizde Benim'e dokunun.",
     name_prompt: 'Listedeki herkes yer imlerinin kime ait olduğunu görebilsin diye adınızı ekleyin.', add_name: 'Adınızı ekleyin',
@@ -634,6 +640,7 @@ const I = {
   copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
   link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  hide: svg('<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3.2 4.3M6.1 6.1C3.9 7.6 2.5 9.7 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.6-1.2"/>'),
 };
 const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
 const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -660,6 +667,9 @@ const inSharedList = !!get('qr.syncCode', '');
 let marks = get('qr.marks', []).map(m => (m.id ? m : { ...m, id: rid() }))
   .map(m => (m.who || inSharedList ? m : { ...m, who: me.id, by: me.name }));
 const liveMarks = () => marks.filter(m => !m.del);
+// Other people's bookmarks you chose to hide. Kept on this device only: they stay for everyone else.
+let hidden = new Set(get('qr.hidden', []));
+const seenMarks = () => liveMarks().filter(m => !hidden.has(m.id));
 let last = get('qr.last', null);       // {s, a, p, t}
 let surahs = [], pageRefs = [], juzRefs = [], sajdas = [];
 const cache = new Map();
@@ -746,7 +756,7 @@ const textOn = who => (who === me.id ? '#1c2a4a' : '#fff');
 const whoName = m => (m.who === me.id ? t('you') : (m.by || t('someone')));
 const dot = who => `<i class="dot" style="--c:${colourOf(who)}"></i>`;
 // All bookmarks on a verse, yours first
-const marksAt = (s, a) => liveMarks().filter(m => m.s === s && m.a === a)
+const marksAt = (s, a) => seenMarks().filter(m => m.s === s && m.a === a)
   .sort((x, y) => (y.who === me.id) - (x.who === me.id) || x.t - y.t);
 const myMarks = () => liveMarks().filter(m => m.who === me.id);
 const myMarkAt = (s, a) => myMarks().find(m => m.s === s && m.a === a);
@@ -960,13 +970,14 @@ function renderSaved() {
   let h = `<p class="cap">${esc(t('last_read'))}</p>`;
   h += last ? item(`v:${last.s}:${last.a}`, `<span class="rn">${last.s}:${last.a}</span>`, esc(sName(last.s)), esc(t('page_ago', last.p, ago(last.t))))
     : `<p class="empty">${esc(t('place_saved'))}</p>`;
-  const live = liveMarks();
+  const all = liveMarks(), live = seenMarks(), hiddenN = all.length - live.length;
   // Show names and colours once anyone else's bookmarks are in the list
-  const shared = !!syncCode || live.some(m => m.who !== me.id);
+  const shared = !!syncCode || all.some(m => m.who !== me.id);
   h += `<p class="cap">${esc(t('bms', live.length, !!syncCode))}</p>`;
   if (syncCode) h += `<p class="syncline ${syncState}">${esc(syncText())}</p>`;
   if (syncCode && !me.name) h += `<p class="hint">${esc(t('name_prompt'))} <button class="claim" data-addname="1">${esc(t('add_name'))}</button></p>`;
   if (shared && live.some(m => !m.who)) h += `<p class="hint">${esc(t('unknown_hint'))}</p>`;
+  if (hiddenN) h += `<p class="hint">${esc(t('hidden_count', hiddenN))} <button class="claim" data-unhide="1">${esc(t('show_again'))}</button></p>`;
   let shown = live;
   if (shared) {
     const people = [];
@@ -984,7 +995,9 @@ function renderSaved() {
   }
   h += shown.length ? [...shown].sort((x, y) => y.t - x.t).map(m => `<div class="row2">${item(`v:${m.s}:${m.a}`,
       `<span class="rn">${m.s}:${m.a}</span>`, esc(sName(m.s)),
-      shared ? `${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}` : esc(t('saved_ago', ago(m.t))))}${m.who ? '' : `<button class="claim" data-claim="${esc(m.id)}" aria-label="${esc(t('claim_aria', m.s + ':' + m.a))}">${esc(t('mine'))}</button>`}<button class="rm" data-rm="${esc(m.id)}" aria-label="${esc(t('remove_bm_aria', m.s + ':' + m.a))}">${I.x}</button></div>`).join('')
+      shared ? `${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}` : esc(t('saved_ago', ago(m.t))))}${m.who ? '' : `<button class="claim" data-claim="${esc(m.id)}" aria-label="${esc(t('claim_aria', m.s + ':' + m.a))}">${esc(t('mine'))}</button>`}${m.who === me.id
+        ? `<button class="rm" data-rm="${esc(m.id)}" aria-label="${esc(t('remove_bm_aria', m.s + ':' + m.a))}" title="${esc(t('remove_bm'))}">${I.x}</button>`
+        : `<button class="rm" data-hide="${esc(m.id)}" aria-label="${esc(t('hide_aria', m.s + ':' + m.a))}" title="${esc(t('hide_aria', m.s + ':' + m.a))}">${I.hide}</button>`}</div>`).join('')
     : `<p class="empty">${esc(t('empty_bm'))}</p>`;
   panel.innerHTML = h;
 }
@@ -1041,14 +1054,31 @@ function toggleMark(s, a) {
   if (tab === 'saved') renderSaved();
 }
 // Remove one bookmark from the Saved list, whoever made it (anyone in a shared list can tidy it)
+// Remove one of your own bookmarks, for everyone in the list
 function removeMark(id) {
   const m = marks.find(x => x.id === id && !x.del);
   if (!m) return;
+  if (m.who !== me.id) { hideMark(id); return; }   // never someone else's
   m.del = true; m.t = Date.now();
   saveMarks();
   applyMarkEls(m.s, m.a);
-  toast(m.who && m.who !== me.id ? t('others_bm', m.by || t('someone')) : t('bm_removed'));
+  toast(t('bm_removed'));
   if (tab === 'saved') renderSaved();
+}
+// Hide someone else's bookmark on this device only
+function hideMark(id) {
+  const m = marks.find(x => x.id === id && !x.del);
+  if (!m) return;
+  hidden.add(id);
+  put('qr.hidden', [...hidden]);
+  applyMarkEls(m.s, m.a);
+  toast(t('hidden_toast', m.by || t('the_others')));
+  if (tab === 'saved') renderSaved();
+}
+function showHidden() {
+  hidden.clear();
+  put('qr.hidden', []);
+  refreshMarks();
 }
 // Take ownership of a bookmark that was made before names existed
 function claimMark(id) {
@@ -1305,7 +1335,7 @@ async function sync(announce, create = true) {
   setSyncState('busy');
   try {
     await loadLib();
-    const { data, error } = await sb.rpc('qr_sync', { p_code: syncCode, p_marks: marks, p_create: create });
+    const { data, error } = await sb.rpc('qr_sync', { p_code: syncCode, p_marks: marks, p_create: create, p_who: me.id });
     if (error) throw error;
     marks = Array.isArray(data) ? data : [];
     put('qr.marks', marks);
@@ -1492,6 +1522,9 @@ document.addEventListener('click', e => {
   }
   const rm = e.target.closest('[data-rm]');
   if (rm) { removeMark(rm.dataset.rm); return; }
+  const hd = e.target.closest('[data-hide]');
+  if (hd) { hideMark(hd.dataset.hide); return; }
+  if (e.target.closest('[data-unhide]')) { showHidden(); return; }
   const cl = e.target.closest('[data-claim]');
   if (cl) { claimMark(cl.dataset.claim); return; }
   if (e.target.closest('[data-addname]')) { askName(); return; }
