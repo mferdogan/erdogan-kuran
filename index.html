@@ -105,7 +105,7 @@ svg{flex:none}
 .sf input{flex:1}
 .sf button{flex:none;width:44px;border:0;border-radius:10px;background:var(--head);color:#fff;display:grid;place-items:center}
 .sf svg{width:20px;height:20px}
-input[type=search],input[type=number],select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:100%}
+input[type=search],input[type=number],input[type=text],select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;width:100%}
 .tabs{display:flex;gap:2px;padding:0 10px 8px;overflow-x:auto;scrollbar-width:none}
 .tab{flex:none;border:0;background:transparent;padding:0 11px;min-height:40px;border-radius:8px;font-size:14px;font-weight:600;color:var(--mute)}
 .tab.on{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
@@ -181,9 +181,12 @@ main{padding:18px 16px 150px}
 .v{padding:0 .08em}
 .v:hover,.tv:hover{background:var(--soft)}
 .v.sel,.tv.sel,.v.flash,.tv.flash,.v.playing,.tv.playing{background:var(--hi)}
-.v.bm .end{background:var(--gold);color:#1c2a4a}
+/* Bookmarked verse: number filled with the owner's colour (yours is gold); a ring when two people marked it */
+.v.bm .end{background:var(--bmc,var(--gold));color:var(--bmt,#1c2a4a);border-color:var(--bmc,var(--gold))}
+.v.bm2 .end{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--bmc2)}
 .tv sup{color:var(--gold);font-weight:700;font-size:.72em;margin-inline-end:.3em}
-.tv.bm sup{background:var(--gold);color:#1c2a4a;border-radius:4px;padding:0 .3em}
+.tv.bm sup{background:var(--bmc,var(--gold));color:var(--bmt,#1c2a4a);border-radius:4px;padding:0 .3em}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);vertical-align:middle;margin-inline-end:6px;flex:none}
 .trb{background:var(--soft);border-radius:14px;padding:12px 16px;margin:4px 0 14px}
 .trb p{margin:0}
 .trb .tv:hover{background:var(--bg)}
@@ -348,12 +351,18 @@ body.menu #toast{bottom:auto;top:72px}
 .pk.new small{color:#fff;opacity:.75}
 .pk.back{justify-content:center;background:transparent;color:var(--mute);margin-top:4px;min-height:44px}
 .pk .rn{flex:none}
+#vmWho{margin:0 0 8px;font-size:14px;color:var(--mute);display:flex;flex-wrap:wrap;gap:4px 14px}
+#vmWho[hidden]{display:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 6px 8px}
+.chip{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:14px}
+.chip.on{border-color:var(--head);box-shadow:inset 0 0 0 1px var(--head);font-weight:600}
 .pkc{font-size:13px;color:var(--mute);font-weight:600;margin:12px 2px 6px}
 #vmBm.on path{fill:currentColor}
 </style>
 <div id="vm" hidden role="dialog" aria-label="Verse options" data-i18n-aria="verse_opts">
   <div class="vmh"><b id="vmT"></b><button class="ib" id="vmX" aria-label="Close" data-i18n-aria="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div id="vmMain">
+  <p id="vmWho" hidden></p>
   <p id="vmTr" hidden></p>
   <div class="vmb">
     <button id="vmBm" data-vm="bm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Bookmark</span></button>
@@ -499,11 +508,16 @@ const L = {
     app_installed: 'Installed on this device. Pages you have read also open without internet.',
     app_file: 'To install this as an app, open it from its web link rather than as a file.',
     app_prompt: 'Add Quran Reader to your home screen. It opens full screen like any other app.', install: 'Install app',
-    ios_tip: 'On iPhone or iPad: tap Share in Safari, then Add to Home Screen.',
+    ios_tip: 'On iPhone or iPad in Safari: tap the ⋯ button beside the address bar (on older versions, the Share button), then Share, then Add to Home Screen. Keep Open as Web App switched on and tap Add.',
     chrome_tip: 'In Chrome, open the ⋮ menu and choose Install app or Add to Home screen.',
     votd: 'Verse of the day', hide_today: 'Hide for today', in_context: x => `${x}, read in context`,
     continuing: x => `Continuing at ${x}`, tr_switched: '',
     heads: ['Petrol', 'Navy', 'Forest', 'Maroon', 'Plum', 'Charcoal'],
+    you: 'You', someone: 'Someone', bookmarked_by: x => `Bookmarked by ${x}`,
+    your_name: 'Your name', name_ph: 'Shown next to your bookmarks', name_saved: 'Name saved',
+    name_needed: 'Add your name first, so everyone can see whose bookmarks are whose',
+    all_people: n => `All (${n})`, others_bm: x => `Removed ${x}'s bookmark`,
+    ios_chrome_tip: 'In Chrome on iPhone or iPad: tap the Share button in the address bar, scroll down to Add to Home Screen, then tap Add.',
   },
   tr: {
     app_name: "Kur'an Okuyucu", loading: 'Yükleniyor', contents: 'İçindekiler',
@@ -565,12 +579,17 @@ const L = {
     app_installed: 'Bu cihazda yüklü. Okuduğunuz sayfalar internetsiz de açılır.',
     app_file: 'Uygulama olarak yüklemek için dosya yerine web bağlantısından açın.',
     app_prompt: "Kur'an Okuyucu'yu ana ekranınıza ekleyin. Diğer uygulamalar gibi tam ekran açılır.", install: 'Uygulamayı yükle',
-    ios_tip: "iPhone ya da iPad'de: Safari'de Paylaş'a, ardından Ana Ekrana Ekle'ye dokunun.",
+    ios_tip: "iPhone ya da iPad'de Safari'de: adres çubuğunun yanındaki ⋯ düğmesine (eski sürümlerde Paylaş düğmesine), sonra Paylaş'a, ardından Ana Ekrana Ekle'ye dokunun. Web Uygulaması Olarak Aç açık kalsın ve Ekle'ye dokunun.",
     chrome_tip: "Chrome'da ⋮ menüsünü açıp Uygulamayı yükle ya da Ana ekrana ekle'yi seçin.",
     votd: 'Günün âyeti', hide_today: 'Bugünlük gizle', in_context: x => `${x}, bağlamında oku`,
     continuing: x => `Kaldığınız yerden devam: ${x}`,
     tr_switched: 'Meal, Diyanet İşleri olarak ayarlandı. Ayarlar\'dan değiştirebilirsiniz.',
     heads: ['Petrol', 'Lacivert', 'Orman yeşili', 'Bordo', 'Mürdüm', 'Antrasit'],
+    you: 'Siz', someone: 'Biri', bookmarked_by: x => `Yer imi: ${x}`,
+    your_name: 'Adınız', name_ph: 'Yer imlerinizin yanında görünür', name_saved: 'Ad kaydedildi',
+    name_needed: 'Önce adınızı yazın, böylece yer imlerinin kime ait olduğu görünsün',
+    all_people: n => `Tümü (${n})`, others_bm: x => `${x} adlı kişinin yer imi kaldırıldı`,
+    ios_chrome_tip: "iPhone ya da iPad'de Chrome'da: adres çubuğundaki Paylaş düğmesine dokunun, aşağı kaydırıp Ana Ekrana Ekle'yi seçin, sonra Ekle'ye dokunun.",
   },
 };
 // Turkish surah names, in order
@@ -623,7 +642,13 @@ const S = { ...DEF, ...get('qr.settings', {}) };
 // Bookmarks: [{id, s, a, t, del?}]. t is the time of the last change. A removed bookmark keeps
 // its id with del:true so the removal also reaches people you share with.
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
-let marks = get('qr.marks', []).map(m => (m.id ? m : { ...m, id: rid() }));
+// Who is using this device: a random id that never changes, and the name they choose for shared lists
+let me = get('qr.me', null);
+if (!me || !me.id) { me = { id: rid(), name: '' }; put('qr.me', me); }
+// Bookmarks made before owners existed belong to this person, unless they came from a shared list
+const inSharedList = !!get('qr.syncCode', '');
+let marks = get('qr.marks', []).map(m => (m.id ? m : { ...m, id: rid() }))
+  .map(m => (m.who || inSharedList ? m : { ...m, who: me.id, by: me.name }));
 const liveMarks = () => marks.filter(m => !m.del);
 let last = get('qr.last', null);       // {s, a, p, t}
 let surahs = [], pageRefs = [], juzRefs = [], sajdas = [];
@@ -701,18 +726,52 @@ function surahHead(s) {
     <div class="shm">${[sMeaning(m), t('verses', m.numberOfAyahs), rev(m.revelationType)].filter(Boolean).map(esc).join(' · ')}</div></div>`
     + (s !== 1 && s !== 9 ? `<p class="bism" lang="ar">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p>` : '');
 }
-const isMarked = (s, a) => marks.some(m => !m.del && m.s === s && m.a === a);
+// ============ PEOPLE: WHOSE BOOKMARK IS WHOSE ============
+// Your own bookmarks are gold. Everyone else gets a colour worked out from their id, so a person
+// has the same colour on every screen. Bookmarks with no known owner are grey.
+const PALETTE = ['#2f7fd1', '#2e9d5b', '#d1495b', '#8a5cc2', '#e07b28', '#1f9a9a', '#c2569b', '#6b8e23'];
+const hashId = s => [...String(s)].reduce((x, c) => (x * 31 + c.charCodeAt(0)) >>> 0, 7);
+const colourOf = who => !who ? '#8a8f98' : who === me.id ? 'var(--gold)' : PALETTE[hashId(who) % PALETTE.length];
+const textOn = who => (who === me.id ? '#1c2a4a' : '#fff');
+const whoName = m => (m.who === me.id ? t('you') : (m.by || t('someone')));
+const dot = who => `<i class="dot" style="--c:${colourOf(who)}"></i>`;
+// All bookmarks on a verse, yours first
+const marksAt = (s, a) => liveMarks().filter(m => m.s === s && m.a === a)
+  .sort((x, y) => (y.who === me.id) - (x.who === me.id) || x.t - y.t);
+const myMarks = () => liveMarks().filter(m => m.who === me.id);
+const myMarkAt = (s, a) => myMarks().find(m => m.s === s && m.a === a);
+const isMarked = (s, a) => marksAt(s, a).length > 0;
+function markInfo(s, a) {
+  const ms = marksAt(s, a);
+  if (!ms.length) return null;
+  return {
+    two: ms.length > 1,
+    style: `--bmc:${colourOf(ms[0].who)};--bmt:${textOn(ms[0].who)}` + (ms[1] ? `;--bmc2:${colourOf(ms[1].who)}` : ''),
+    title: t('bookmarked_by', ms.map(m => `${whoName(m)} (${ago(m.t)})`).join(', ')),
+  };
+}
+// Update the colour, ring and hover text of one verse on screen
+function applyMarkEls(s, a) {
+  const i = markInfo(s, a);
+  verseEls(s, a).forEach(el => {
+    el.classList.toggle('bm', !!i);
+    el.classList.toggle('bm2', !!i && i.two);
+    if (i) { el.setAttribute('style', i.style); el.title = i.title; } else { el.removeAttribute('style'); el.removeAttribute('title'); }
+  });
+}
+const markAttrs = v => { const i = markInfo(v.s, v.a); return i ? ` style="${i.style}" title="${esc(i.title)}"` : ''; };
 const trText = new Map();   // "s-a" -> translation text, used by the verse menu
 // Both copies of a verse on screen: the Arabic span and its translation/transliteration spans
 const verseEls = (s, a) => document.querySelectorAll(`#v-${s}-${a},.tv[data-k="${s}-${a}"]`);
 function state(v) {
-  return (isMarked(v.s, v.a) ? ' bm' : '') + (now && now.n === v.n ? ' playing' : '') + (sel && sel.s === v.s && sel.a === v.a ? ' sel' : '');
+  const i = markInfo(v.s, v.a);
+  return (i ? (i.two ? ' bm bm2' : ' bm') : '') + (now && now.n === v.n ? ' playing' : '') + (sel && sel.s === v.s && sel.a === v.a ? ' sel' : '');
 }
 // One verse inside the flowing Arabic text. The no-break space keeps the end marker with its last word.
 function arSpan(v) {
-  return `<span class="v${state(v)}" id="v-${v.s}-${v.a}" data-n="${v.n}" data-s="${v.s}" data-a="${v.a}" tabindex="0" role="button" aria-label="${esc(t('verse_aria', v.s + ':' + v.a))}">${esc(v.ar)}&nbsp;<span class="end">${arNum(v.a)}</span></span>`;
+  return `<span class="v${state(v)}"${markAttrs(v)} id="v-${v.s}-${v.a}" data-n="${v.n}" data-s="${v.s}" data-a="${v.a}" tabindex="0" role="button" aria-label="${esc(t('verse_aria', v.s + ':' + v.a))}">${esc(v.ar)}&nbsp;<span class="end">${arNum(v.a)}</span></span>`;
 }
-const tvSpan = (v, text) => `<span class="tv${state(v)}" data-k="${v.s}-${v.a}"><sup>${v.a}</sup>${esc(text)}</span>`;
+const tvSpan = (v, text) => `<span class="tv${state(v)}"${markAttrs(v)} data-k="${v.s}-${v.a}"><sup>${v.a}</sup>${esc(text)}</span>`;
 function pageHTML(n, ayahs) {
   const lang = S.trans.split('.')[0], dir = RTL.includes(lang) ? 'rtl' : 'ltr';
   // split the page into runs of verses from the same surah
@@ -886,15 +945,34 @@ function renderSajda() {
   panel.innerHTML = `<p class="cap">${esc(t('sajda_cap'))}</p>` + sajdas.map(([s, a, ob], i) => item(`v:${s}:${a}`,
     `<span class="num">${i + 1}</span>`, `${esc(sName(s))} ${s}:${a}`, esc(t(ob ? 'obligatory' : 'recommended')))).join('');
 }
+let peopleFilter = 'all';
 function renderSaved() {
   let h = `<p class="cap">${esc(t('last_read'))}</p>`;
   h += last ? item(`v:${last.s}:${last.a}`, `<span class="rn">${last.s}:${last.a}</span>`, esc(sName(last.s)), esc(t('page_ago', last.p, ago(last.t))))
     : `<p class="empty">${esc(t('place_saved'))}</p>`;
   const live = liveMarks();
+  // Show names and colours once anyone else's bookmarks are in the list
+  const shared = !!syncCode || live.some(m => m.who !== me.id);
   h += `<p class="cap">${esc(t('bms', live.length, !!syncCode))}</p>`;
   if (syncCode) h += `<p class="syncline ${syncState}">${esc(syncText())}</p>`;
-  h += live.length ? [...live].sort((x, y) => y.t - x.t).map(m => `<div class="row2">${item(`v:${m.s}:${m.a}`,
-      `<span class="rn">${m.s}:${m.a}</span>`, esc(sName(m.s)), esc(t('saved_ago', ago(m.t))))}<button class="rm" data-rm="${m.s}:${m.a}" aria-label="${esc(t('remove_bm_aria', m.s + ':' + m.a))}">${I.x}</button></div>`).join('')
+  let shown = live;
+  if (shared) {
+    const people = [];
+    for (const m of [...live].sort((x, y) => (y.who === me.id) - (x.who === me.id))) {
+      const key = m.who || '';
+      if (!people.some(p => p.key === key)) people.push({ key, name: whoName(m), n: 0 });
+      people.find(p => p.key === key).n++;
+    }
+    if (!people.some(p => p.key === peopleFilter)) peopleFilter = 'all';
+    if (people.length > 1) {
+      h += `<div class="chips"><button class="chip${peopleFilter === 'all' ? ' on' : ''}" data-pf="all">${esc(t('all_people', live.length))}</button>`
+        + people.map(p => `<button class="chip${peopleFilter === p.key ? ' on' : ''}" data-pf="${esc(p.key)}">${dot(p.key)}${esc(p.name)} (${p.n})</button>`).join('') + '</div>';
+    }
+    if (peopleFilter !== 'all') shown = live.filter(m => (m.who || '') === peopleFilter);
+  }
+  h += shown.length ? [...shown].sort((x, y) => y.t - x.t).map(m => `<div class="row2">${item(`v:${m.s}:${m.a}`,
+      `<span class="rn">${m.s}:${m.a}</span>`, esc(sName(m.s)),
+      shared ? `${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}` : esc(t('saved_ago', ago(m.t))))}<button class="rm" data-rm="${esc(m.id)}" aria-label="${esc(t('remove_bm_aria', m.s + ':' + m.a))}">${I.x}</button></div>`).join('')
     : `<p class="empty">${esc(t('empty_bm'))}</p>`;
   panel.innerHTML = h;
 }
@@ -943,11 +1021,21 @@ $('#sf').onsubmit = async e => {
 
 // ============ BOOKMARKS, COPY, LINKS ============
 function toggleMark(s, a) {
-  const m = marks.find(x => !x.del && x.s === s && x.a === a);
-  if (m) { m.del = true; m.t = Date.now(); } else marks.push({ id: rid(), s, a, t: Date.now() });
+  const m = myMarkAt(s, a);
+  if (m) { m.del = true; m.t = Date.now(); } else marks.push({ id: rid(), s, a, t: Date.now(), who: me.id, by: me.name });
   saveMarks();
-  verseEls(s, a).forEach(x => x.classList.toggle('bm', !m));
+  applyMarkEls(s, a);
   toast(!m ? t('bookmarked', `${sName(s)} ${s}:${a}`) : t('bm_removed'));
+  if (tab === 'saved') renderSaved();
+}
+// Remove one bookmark from the Saved list, whoever made it (anyone in a shared list can tidy it)
+function removeMark(id) {
+  const m = marks.find(x => x.id === id && !x.del);
+  if (!m) return;
+  m.del = true; m.t = Date.now();
+  saveMarks();
+  applyMarkEls(m.s, m.a);
+  toast(m.who && m.who !== me.id ? t('others_bm', m.by || t('someone')) : t('bm_removed'));
   if (tab === 'saved') renderSaved();
 }
 // Store locally, and if this person has joined a shared list, send the change
@@ -957,8 +1045,9 @@ function saveMarks() {
 }
 // Redraw bookmark marks after changes arrive from someone else
 function refreshMarks() {
-  document.querySelectorAll('.bm').forEach(x => x.classList.remove('bm'));
-  for (const m of liveMarks()) verseEls(m.s, m.a).forEach(x => x.classList.add('bm'));
+  document.querySelectorAll('.bm').forEach(x => { x.classList.remove('bm', 'bm2'); x.removeAttribute('style'); x.removeAttribute('title'); });
+  const done = new Set();
+  for (const m of liveMarks()) { const k = m.s + ':' + m.a; if (!done.has(k)) { done.add(k); applyMarkEls(m.s, m.a); } }
   if (tab === 'saved') renderSaved();
 }
 function copy(text, msg) {
@@ -1207,13 +1296,32 @@ async function listen() {
       .subscribe();
   } catch (e) {}
 }
+// Your name is shown next to your bookmarks for everyone in the list. Changing it updates your bookmarks.
+function setMyName(raw) {
+  const n = String(raw).trim().slice(0, 24);
+  if (n === me.name) return;
+  me.name = n; put('qr.me', me);
+  const now2 = Date.now();
+  for (const m of marks) if (m.who === me.id && m.by !== n) { m.by = n; m.t = now2; }
+  saveMarks();
+  refreshMarks();
+  if (n) toast(t('name_saved'));
+}
+function needName() {
+  if (me.name) return false;
+  toast(t('name_needed'));
+  $('#syName')?.focus();
+  return true;
+}
 async function startShare() {
+  if (needName()) return;
   syncCode = newCode();
   put('qr.syncCode', syncCode);
   renderSync();
   if (await sync(false, true)) { await listen(); toast(t('share_created')); }
 }
 async function joinShare(raw) {
+  if (needName()) return;
   const c = cleanCode(raw);
   if (c.length !== 20) { toast(t('code_len')); return; }
   syncCode = c;
@@ -1233,22 +1341,25 @@ function leaveShare() {
 }
 function renderSync() {
   const box = $('#syncBox');
+  const nameRow = `<label class="row"><span>${esc(t('your_name'))}</span><input id="syName" type="text" maxlength="24" value="${esc(me.name)}" placeholder="${esc(t('name_ph'))}" autocomplete="nickname"></label>`;
   if (!syncReady()) {
     box.innerHTML = `<p>${esc(t('sync_disabled'))}</p>`;
   } else if (!syncCode) {
-    box.innerHTML = `<p>${esc(t('sync_intro'))}</p>
+    box.innerHTML = `${nameRow}<p style="margin-top:10px">${esc(t('sync_intro'))}</p>
       <div class="sbtns"><button class="sbtn" id="syStart">${esc(t('start_list'))}</button></div>
       <form class="joinf" id="syJoin"><input id="syIn" type="text" placeholder="${esc(t('join_ph'))}" aria-label="${esc(t('code_aria'))}" autocomplete="off" spellcheck="false"><button class="sbtn">${esc(t('join'))}</button></form>`;
     $('#syStart').onclick = startShare;
     $('#syJoin').onsubmit = e => { e.preventDefault(); joinShare($('#syIn').value); };
   } else {
-    box.innerHTML = `<div class="code"><b>${esc(showCode(syncCode))}</b><button class="sbtn" id="syCopy">${esc(t('copy_code'))}</button></div>
+    box.innerHTML = `${nameRow}<div class="code" style="margin-top:10px"><b>${esc(showCode(syncCode))}</b><button class="sbtn" id="syCopy">${esc(t('copy_code'))}</button></div>
       <p class="syncline ${syncState}" style="padding:0 0 10px">${esc(syncText())} ${esc(t('code_note'))}</p>
       <div class="sbtns"><button class="sbtn alt" id="syNow">${esc(t('sync_now'))}</button><button class="sbtn alt" id="syLeave">${esc(t('leave'))}</button></div>`;
     $('#syCopy').onclick = () => copy(t('invite', showCode(syncCode)), t('code_copied'));
     $('#syNow').onclick = () => sync(true);
     $('#syLeave').onclick = leaveShare;
   }
+  const nm = $('#syName');
+  if (nm) nm.onchange = () => setMyName(nm.value);
 }
 // Catch up whenever the app comes back into view or online, and every 30 seconds as a backup
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && syncCode) sync(false); });
@@ -1276,8 +1387,10 @@ function renderApp() {
     $('#installBtn').onclick = async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; renderApp(); };
     return;
   }
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  box.innerHTML = `<p>${esc(t(ios ? 'ios_tip' : 'chrome_tip'))}</p>`;
+  // iPads report themselves as Macs, so also look for a touch screen
+  const ua = navigator.userAgent;
+  const ios = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  box.innerHTML = `<p>${esc(t(ios ? (/CriOS/.test(ua) ? 'ios_chrome_tip' : 'ios_tip') : 'chrome_tip'))}</p>`;
 }
 
 // ============ VERSE OF THE DAY ============
@@ -1334,7 +1447,9 @@ document.addEventListener('click', e => {
     return;
   }
   const rm = e.target.closest('[data-rm]');
-  if (rm) { const [s, a] = rm.dataset.rm.split(':').map(Number); toggleMark(s, a); return; }
+  if (rm) { removeMark(rm.dataset.rm); return; }
+  const pf = e.target.closest('[data-pf]');
+  if (pf) { peopleFilter = pf.dataset.pf; renderSaved(); return; }
 });
 
 // ============ VERSE MENU ============
@@ -1347,7 +1462,10 @@ function openMenu(s, a) {
   const tr = S.showTr ? trText.get(`${s}-${a}`) || '' : '';
   $('#vmTr').textContent = tr;
   $('#vmTr').hidden = !tr;
-  const on = isMarked(s, a);
+  const ms = marksAt(s, a), others = ms.some(m => m.who !== me.id);
+  $('#vmWho').innerHTML = others ? ms.map(m => `<span>${dot(m.who)}${esc(whoName(m))} · ${esc(ago(m.t))}</span>`).join('') : '';
+  $('#vmWho').hidden = !others;
+  const on = !!myMarkAt(s, a);
   $('#vmBm').classList.toggle('on', on);
   $('#vmBm span').textContent = t(on ? 'remove_bm' : 'bookmark');
   const playingThis = now && now.s === s && now.a === a && !au.paused;
@@ -1359,18 +1477,19 @@ function openMenu(s, a) {
 }
 // Choose: a new bookmark, or move one of the existing bookmarks to this verse
 function showPicker() {
-  $('#vmList').innerHTML = [...liveMarks()].sort((x, y) => y.t - x.t).map(m =>
-    `<button class="pk" data-vm="move" data-from="${m.s}:${m.a}"><span class="rn">${m.s}:${m.a}</span><span>${esc(sName(m.s))}<small>${esc(t('saved_ago', ago(m.t)))}</small></span></button>`).join('');
+  $('#vmList').innerHTML = [...myMarks()].sort((x, y) => y.t - x.t).map(m =>
+    `<button class="pk" data-vm="move" data-from="${esc(m.id)}"><span class="rn">${m.s}:${m.a}</span><span>${esc(sName(m.s))}<small>${esc(t('saved_ago', ago(m.t)))}</small></span></button>`).join('');
   $('#vmMain').hidden = true;
   $('#vmPick').hidden = false;
 }
-function moveMark(fs, fa, s, a) {
-  const m = marks.find(x => !x.del && x.s === fs && x.a === fa);
+function moveMark(id, s, a) {
+  const m = marks.find(x => x.id === id && !x.del);
   if (!m) return;
-  verseEls(fs, fa).forEach(x => x.classList.remove('bm'));
+  const fs = m.s, fa = m.a;
   m.s = s; m.a = a; m.t = Date.now();
   saveMarks();
-  verseEls(s, a).forEach(x => x.classList.add('bm'));
+  applyMarkEls(fs, fa);
+  applyMarkEls(s, a);
   toast(t('moved', `${fs}:${fa}`, `${sName(s)} ${s}:${a}`));
   if (tab === 'saved') renderSaved();
 }
@@ -1390,11 +1509,11 @@ $('#vm').onclick = e => {
   const k = b.dataset.vm;
   if (k === 'bm') {
     // already bookmarked: remove it. No bookmarks yet: just add one. Otherwise ask new or move.
-    if (isMarked(s, a) || !liveMarks().length) toggleMark(s, a);
+    if (myMarkAt(s, a) || !myMarks().length) toggleMark(s, a);
     else { showPicker(); return; }
   }
   else if (k === 'new') toggleMark(s, a);
-  else if (k === 'move') { const [fs, fa] = b.dataset.from.split(':').map(Number); moveMark(fs, fa, s, a); }
+  else if (k === 'move') moveMark(b.dataset.from, s, a);
   else if (k === 'back') { $('#vmPick').hidden = true; $('#vmMain').hidden = false; return; }
   else if (k === 'play') {
     if (now && now.s === s && now.a === a) { if (au.paused) au.play().catch(() => {}); else au.pause(); }
