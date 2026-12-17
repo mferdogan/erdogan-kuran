@@ -321,6 +321,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);justify-sel
     <label class="row"><span data-i18n="theme">Theme</span><select id="sTheme"><option value="auto" data-i18n="theme_auto">Match device</option><option value="light" data-i18n="theme_light">Light</option><option value="dark" data-i18n="theme_dark">Dark</option></select></label>
     <div class="row"><span data-i18n="head_colour">Header colour</span><div class="sw" id="sHead" role="radiogroup" aria-label="Header colour" data-i18n-aria="head_colour"></div></div>
     <label class="row"><span data-i18n="ar_font">Arabic font</span><select id="sFont"></select></label>
+    <p class="hint" id="fontHint" hidden></p>
     <label class="row"><span><span data-i18n="ar_size">Arabic size</span><output id="oAr"></output></span><input type="range" id="sAr" min="22" max="64" step="1"></label>
     <label class="row"><span><span data-i18n="tr_size">Translation size</span><output id="oTr"></output></span><input type="range" id="sTr" min="13" max="28" step="1"></label>
     <div class="prev"><p class="ar" lang="ar">بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ</p><p class="tr" style="margin-top:4px" data-i18n="preview_tr">In the name of Allah, the Entirely Merciful, the Especially Merciful.</p></div>
@@ -380,6 +381,7 @@ body.menu #toast{bottom:auto;top:72px}
 .claim{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:13px;font-weight:600;margin-inline-end:2px}
 .claim:hover{border-color:var(--head)}
 .hint{font-size:13px;color:var(--mute);padding:0 8px 8px;margin:0;line-height:1.5}
+.hint a{color:inherit;font-weight:600;text-decoration:underline}
 .hint .claim{margin-top:6px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;padding:2px 6px 8px}
 .chip{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);font-size:14px}
@@ -470,7 +472,26 @@ const FONTS = [
   ["'Scheherazade New'", 'Scheherazade New'],
   ["'Noto Naskh Arabic'", 'Noto Naskh Arabic'],
   ["'Lateef'", 'Lateef'],
+  // Diyanet's free mushaf fonts. They are used from the device once installed there, not sent by this site.
+  ["'Emine', 'Amiri Quran'", 'Abay / Emine (Diyanet)'],
+  ["'Shaikh Hamdullah Mushaf', 'Amiri Quran'", 'Shaikh Hamdullah (Diyanet)'],
 ];
+const DEVICE_FONTS = { "'Emine', 'Amiri Quran'": ['Emine', 'Kur’an-ı Kerim Abay.ttf'], "'Shaikh Hamdullah Mushaf', 'Amiri Quran'": ['Shaikh Hamdullah Mushaf', 'Kur’an-ı Kerim Hamdullah.ttf'] };
+// Is a font installed on this device? Text drawn with it is a different width than with the fallback.
+function hasFont(name) {
+  try {
+    const c = document.createElement('canvas').getContext('2d'), txt = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+    const w = f => { c.font = '40px ' + f; return c.measureText(txt).width; };
+    return ['serif', 'sans-serif', 'monospace'].some(b => w(`"${name}", ${b}`) !== w(b));
+  } catch (e) { return true; }
+}
+function fontHint() {
+  const h = $('#fontHint'), d = DEVICE_FONTS[S.font];
+  if (!h) return;
+  if (!d || hasFont(d[0])) { h.hidden = true; h.innerHTML = ''; return; }
+  h.innerHTML = `${esc(t('font_install', d[1]))} <a href="https://kuran.diyanet.gov.tr/yayinlarimiz" target="_blank" rel="noopener">kuran.diyanet.gov.tr</a>`;
+  h.hidden = false;
+}
 
 
 // ============ LANGUAGE (English / Türkçe) ============
@@ -489,6 +510,7 @@ const L = {
     back: 'Back', close_settings: 'Close settings', reading: 'Reading', theme: 'Theme',
     theme_auto: 'Match device', theme_light: 'Light', theme_dark: 'Dark', head_colour: 'Header colour',
     ar_font: 'Arabic font', ar_size: 'Arabic size', tr_size: 'Translation size',
+    font_install: f => `This font isn't installed on this device, so a similar one is shown. It's free from Diyanet: download "${f}", open it to install, then reopen the app. This works on computers; most phones and tablets can't install fonts.`,
     preview_tr: 'In the name of Allah, the Entirely Merciful, the Especially Merciful.',
     translation_h: 'Translation', show_tr: 'Show translation', translation: 'Translation', show_tl: 'Show transliteration',
     recitation: 'Recitation', reciter: 'Reciter', cont: 'Continue to next verse', follow: 'Follow the reciter',
@@ -591,6 +613,7 @@ const L = {
     back: 'Geri', close_settings: 'Ayarları kapat', reading: 'Okuma', theme: 'Tema',
     theme_auto: 'Cihaza uygun', theme_light: 'Açık', theme_dark: 'Koyu', head_colour: 'Başlık rengi',
     ar_font: 'Arapça yazı tipi', ar_size: 'Arapça boyutu', tr_size: 'Meal boyutu',
+    font_install: f => `Bu yazı tipi bu cihazda yüklü değil, bu yüzden benzer bir yazı tipi gösteriliyor. Diyanet'ten ücretsiz: "${f}" dosyasını indirin, açıp yükleyin, sonra uygulamayı yeniden açın. Bilgisayarlarda çalışır; çoğu telefon ve tablete yazı tipi yüklenemez.`,
     preview_tr: "Rahmân ve Rahîm olan Allah'ın adıyla.",
     translation_h: 'Meal', show_tr: 'Meali göster', translation: 'Meal', show_tl: 'Okunuşu göster',
     recitation: 'Kıraat', reciter: 'Kâri', cont: 'Sonraki âyete geç', follow: 'Kâriyi takip et',
@@ -1351,6 +1374,7 @@ function fillSettings() {
     if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k];
   }
   $('#sTrans').disabled = !S.showTr;
+  fontHint();
 }
 let reloadT;
 function reloadHere() {
@@ -1366,6 +1390,7 @@ $('#set').addEventListener('input', e => {
   applyLook();
   $('#sTrans').disabled = !S.showTr;
   if (k === 'trans' || k === 'showTr' || k === 'translit') reloadHere();
+  if (k === 'font') fontHint();
   if (k === 'lang') onLangChange();
   if (k === 'reciter' && now) { const v = document.getElementById(`v-${now.s}-${now.a}`); if (v) play(v); }
 });
