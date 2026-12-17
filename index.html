@@ -77,6 +77,13 @@ svg{flex:none}
 <style>
 .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:4px;height:60px;padding:0 10px;background:var(--head);color:#fff;transition:background .25s}
 .ib{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:transparent;color:inherit}
+.ib[hidden]{display:none}
+@media(max-width:420px){.top{gap:0;padding:0 4px}.top .ib{width:38px}}
+.av img,.av span,.acwho img,.acwho .ini{width:30px;height:30px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px rgba(255,255,255,.85)}
+.av span,.acwho .ini{display:grid;place-items:center;background:rgba(255,255,255,.22);font-weight:700;font-size:15px;color:#fff}
+.acwho{display:flex;align-items:center;gap:10px}
+.acwho img,.acwho .ini{width:36px;height:36px;flex:none;box-shadow:none}
+.acwho .ini{background:var(--head)}
 .ib:hover{background:#ffffff1f}
 .ib svg{width:22px;height:22px}
 .ib.on{background:var(--gold);color:#1c2a4a}
@@ -94,6 +101,7 @@ svg{flex:none}
   <button class="ib" id="nextPg" aria-label="Next page" data-i18n-aria="next_page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
   <button class="ib" id="autoBtn" aria-label="Auto-scroll" data-i18n-aria="auto_scroll" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6l5 5 5-5M7 13l5 5 5-5"/></svg></button>
   <button class="ib" id="setBtn" aria-label="Settings" data-i18n-aria="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+  <button class="ib av" id="avBtn" hidden></button>
 </header>
 
 <style>
@@ -545,7 +553,7 @@ const L = {
     unknown_hint: 'Bookmarks marked Someone were made before names were added. Tap Mine on the ones you made.',
     name_prompt: 'Add your name so people in your groups can see whose bookmarks are whose.', add_name: 'Add your name',
     ios_chrome_tip: 'In Chrome on iPhone or iPad: tap the Share button in the address bar, scroll down to Add to Home Screen, then tap Add.',
-    account_h: 'Account', groups_h: 'Groups', sign_in: 'Sign in',
+    account_h: 'Account', groups_h: 'Groups', sign_in: 'Sign in', account_of: e => `Account: ${e}`,
     acct_intro: 'Sign in with Google to keep your bookmarks, last-read place and settings the same on every device, and to share bookmarks with groups.',
     signin_other: 'Button not working? Sign in another way',
     google_fail: 'Google sign-in could not load. Check the connection, or use the other way below.',
@@ -648,7 +656,7 @@ const L = {
     unknown_hint: "Biri olarak görünen yer imleri, adlar eklenmeden önce eklendi. Sizin eklediklerinizde Benim'e dokunun.",
     name_prompt: 'Gruplarınızdakiler yer imlerinin kime ait olduğunu görebilsin diye adınızı ekleyin.', add_name: 'Adınızı ekleyin',
     ios_chrome_tip: "iPhone ya da iPad'de Chrome'da: adres çubuğundaki Paylaş düğmesine dokunun, aşağı kaydırıp Ana Ekrana Ekle'yi seçin, sonra Ekle'ye dokunun.",
-    account_h: 'Hesap', groups_h: 'Gruplar', sign_in: 'Giriş yap',
+    account_h: 'Hesap', groups_h: 'Gruplar', sign_in: 'Giriş yap', account_of: e => `Hesap: ${e}`,
     acct_intro: 'Yer imleriniz, kaldığınız yer ve ayarlarınız her cihazda aynı kalsın ve yer imlerini gruplarla paylaşabilin diye Google ile giriş yapın.',
     signin_other: 'Düğme çalışmıyor mu? Başka yolla giriş yapın',
     google_fail: 'Google girişi yüklenemedi. Bağlantıyı kontrol edin ya da aşağıdaki diğer yolu kullanın.',
@@ -1497,6 +1505,7 @@ async function onSignedIn(user) {
     acct = { id: user.id, email: user.email || '', name: device.name || gname, nameDirty: false };
   }
   acct.email = user.email || acct.email;
+  acct.photo = photoOf(user) || acct.photo || '';
   me = { id: acct.id, name: acct.name };
   put('qr.acct', acct);
   saveLocal();
@@ -1554,6 +1563,8 @@ async function syncOnce(announce) {
     await client();
     const { data: { session } } = await sb.auth.getSession();
     if (!session) { signedOutHere(true); return false; }
+    const ph = photoOf(session.user);
+    if (ph && ph !== acct.photo) { acct.photo = ph; put('qr.acct', acct); renderAvatar(); }
     // name
     if (acct.nameDirty) {
       const r = await sb.from('kp_profiles').upsert({ user_id: acct.id, name: acct.name, updated_at: new Date().toISOString() });
@@ -1713,8 +1724,30 @@ function setShare(id, g) {
 }
 const shareNames = m => (m.share || []).map(g => (groups.find(x => x.id === g) || {}).name).filter(Boolean).join(', ');
 
+// ---- your Google photo, so you can see which account is in use ----
+const photoOf = u => { const md = u?.user_metadata || {}, x = String(md.avatar_url || md.picture || ''); return /^https:\/\//.test(x) ? x : ''; };
+const initial = () => esc(((acct && (acct.name || acct.email)) || '?').trim().charAt(0).toUpperCase() || '?');
+function photoHtml() {
+  return acct?.photo ? `<img src="${esc(acct.photo)}" alt="" referrerpolicy="no-referrer" width="36" height="36">` : `<span class="ini">${initial()}</span>`;
+}
+// If the photo cannot load (offline, or Google refuses), show the first letter instead
+function photoFallback(root) {
+  root.querySelectorAll('img').forEach(i => { i.onerror = () => { const sp = document.createElement('span'); sp.className = 'ini'; sp.textContent = (acct?.name || acct?.email || '?').trim().charAt(0).toUpperCase(); i.replaceWith(sp); }; });
+}
+function renderAvatar() {
+  const b = $('#avBtn');
+  b.hidden = !acct;
+  if (!acct) { b.innerHTML = ''; return; }
+  const label = t('account_of', acct.email || acct.name);
+  b.setAttribute('aria-label', label); b.title = label;
+  b.innerHTML = photoHtml();
+  photoFallback(b);
+}
+$('#avBtn').onclick = () => askSignIn();
+
 // ---- Settings: Account and Groups ----
 function renderAccount() {
+  renderAvatar();
   const box = $('#acctBox');
   if (!box) return;
   if (!syncReady()) { box.innerHTML = `<p>${esc(t('sync_disabled'))}</p>`; renderGroups(); return; }
@@ -1724,10 +1757,11 @@ function renderAccount() {
     $('#gAlt').onclick = signInRedirect;
     renderGoogleBtn($('#gBtn'));
   } else {
-    box.innerHTML = `<p>${esc(t('signed_in_as', acct.email || acct.name))}</p>
+    box.innerHTML = `<p class="acwho">${photoHtml()}<span>${esc(t('signed_in_as', acct.email || acct.name))}</span></p>
       <label class="row"><span>${esc(t('your_name'))}</span><input id="syName" type="text" maxlength="40" value="${esc(acct.name)}" placeholder="${esc(t('name_ph'))}" autocomplete="name"></label>
       <p class="syncline ${syncState}" style="padding:10px 0">${esc(syncText())}</p>
       <div class="sbtns"><button class="sbtn alt" id="acSync">${esc(t('sync_now'))}</button><button class="sbtn alt" id="acOut">${esc(t('sign_out'))}</button></div>`;
+    photoFallback(box);
     $('#syName').onchange = e => setMyName(e.target.value);
     $('#acSync').onclick = () => fullSync(true);
     $('#acOut').onclick = signOut;
@@ -2029,6 +2063,7 @@ document.addEventListener('keydown', e => {
   else if (last && last.p) { await openAt(last.p, last.s, last.a, 'quiet'); toast(t('continuing', `${sName(last.s)} ${last.s}:${last.a}`)); }
   else await openAt(1);
   verseOfDay();
+  renderAvatar();
   if (syncReady()) { if (acct) fullSync(true); finishRedirect(); }
 })();
 }
