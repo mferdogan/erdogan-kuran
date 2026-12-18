@@ -92,11 +92,19 @@ svg{flex:none}
 .where b{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .where span{font-size:13px;opacity:.78;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:520px){.brand{display:none}}
+/* Kur'an | Tevhîdnâme switch: in the top bar on wider screens, at the top of the side menu on phones */
+.msw{display:flex;flex:none;gap:2px;padding:3px;border-radius:11px;background:#ffffff1f;margin-inline-end:6px}
+.msw button{border:0;background:transparent;color:inherit;font-weight:600;font-size:13.5px;padding:0 11px;min-height:36px;border-radius:8px;white-space:nowrap}
+.msw button:hover{background:#ffffff1f}
+.msw button.on{background:#fff;color:var(--head)}
+.msw-side{display:none}
+@media(max-width:699px){.top .msw{display:none}.msw-side{display:flex;margin:12px 12px 0;background:var(--line)}.msw-side button{flex:1;min-height:40px;font-size:15px}.msw-side button.on{background:var(--head);color:#fff}}
 </style>
 <header class="top">
   <button class="ib" id="menuBtn" aria-label="Contents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   <span class="brand" lang="ar">القرآن</span>
   <div class="where"><b id="hS">Quran Reader</b><span id="hM">Loading</span></div>
+  <div class="msw" role="group" aria-label="Kur'an / Tevhîdnâme"><button data-mode="quran" class="on" data-i18n="mode_quran">Kur'an</button><button data-mode="tn">Tevhîdnâme</button></div>
   <button class="ib" id="prevPg" aria-label="Previous page" data-i18n-aria="prev_page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
   <button class="ib" id="nextPg" aria-label="Next page" data-i18n-aria="next_page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
   <button class="ib" id="autoBtn" aria-label="Auto-scroll" data-i18n-aria="auto_scroll" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6l5 5 5-5M7 13l5 5 5-5"/></svg></button>
@@ -147,6 +155,7 @@ mark{background:var(--hi);color:inherit;border-radius:3px}
 </style>
 <div class="wrap">
 <aside id="side" aria-label="Contents" data-i18n-aria="contents">
+  <div class="msw msw-side" role="group" aria-label="Kur'an / Tevhîdnâme"><button data-mode="quran" class="on" data-i18n="mode_quran">Kur'an</button><button data-mode="tn">Tevhîdnâme</button></div>
   <form class="sf" id="sf" role="search">
     <input id="q" type="search" placeholder="Search, or type 2:255" data-i18n-ph="search_ph" aria-label="Search the Quran" data-i18n-aria="search_aria" autocomplete="off">
     <button aria-label="Search" data-i18n-aria="search_btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
@@ -157,7 +166,6 @@ mark{background:var(--hi);color:inherit;border-radius:3px}
     <button class="tab" data-t="page" data-i18n="tab_page">Pages</button>
     <button class="tab" data-t="sajda" data-i18n="tab_sajda">Sajdah</button>
     <button class="tab" data-t="saved" data-i18n="tab_saved">Saved</button>
-    <button class="tab" data-t="tn">Tevhîdnâme</button>
   </nav>
   <div id="panel"></div>
   <p class="credit" data-i18n-html="credit">Text and translations from <a href="https://alquran.cloud/" target="_blank" rel="noopener">AlQuran.cloud</a>. Recitations from <a href="https://islamic.network/" target="_blank" rel="noopener">Islamic Network</a>.</p>
@@ -212,7 +220,9 @@ main{padding:18px 16px 150px}
 /* Tevhîdnâme: shown instead of the Quran pages while open */
 #tn{display:none}
 body.tnmode #tn{display:block}
-body.tnmode #today,body.tnmode #loadPrev,body.tnmode #status,body.tnmode #pages,body.tnmode #sentinel,body.tnmode #prevPg,body.tnmode #nextPg{display:none!important}
+body.tnmode #today,body.tnmode #loadPrev,body.tnmode #status,body.tnmode #pages,body.tnmode #sentinel,body.tnmode #sf,body.tnmode #tabs{display:none!important}
+.tng{scroll-margin-top:70px}
+.tnlh{margin:14px 14px 4px;font-size:13px;font-weight:700;color:var(--mute)}
 .tnv{border-radius:8px;-webkit-box-decoration-break:clone;box-decoration-break:clone;scroll-margin-top:90px;transition:background .3s;padding:0 .08em}
 .tnv.flash{background:var(--hi)}
 .tnc{text-align:center;margin:8px 0}
@@ -595,7 +605,7 @@ const L = {
     name_prompt: 'Add your name so people in your groups can see whose bookmarks are whose.', add_name: 'Add your name',
     ios_chrome_tip: 'In Chrome on iPhone or iPad: tap the Share button in the address bar, scroll down to Add to Home Screen, then tap Add.',
     account_h: 'Account', groups_h: 'Groups', sign_in: 'Sign in', account_of: e => `Account: ${e}`,
-    tn_open: 'Open Tevhîdnâme', tn_back: 'Back to the Quran', tn_part: (n, all) => `Part ${n} of ${all}`, tn_part_n: n => `Part ${n}`,
+    mode_quran: 'Quran', tn_parts_h: 'Parts', tn_open: 'Open Tevhîdnâme', tn_back: 'Back to the Quran', tn_part: (n, all) => `Part ${n} of ${all}`, tn_part_n: n => `Part ${n}`,
     tn_closing: 'Closing prayers', tn_range: (a, b) => `Parts ${a} to ${b}`, tn_sub: n => `${n} parts`, tn_listen: r => `Listen: ${r}`,
     tn_audio_note: 'Recited by Cemre FM. The recordings are of an earlier edition, so they cover parts 1 to 101.',
     tn_source: 'Arabic text from <a href="https://onlinekeyfiyet.wordpress.com/tevhidname/" target="_blank" rel="noopener">Online Keyfiyet</a>.',
@@ -704,7 +714,7 @@ const L = {
     name_prompt: 'Gruplarınızdakiler yer imlerinin kime ait olduğunu görebilsin diye adınızı ekleyin.', add_name: 'Adınızı ekleyin',
     ios_chrome_tip: "iPhone ya da iPad'de Chrome'da: adres çubuğundaki Paylaş düğmesine dokunun, aşağı kaydırıp Ana Ekrana Ekle'yi seçin, sonra Ekle'ye dokunun.",
     account_h: 'Hesap', groups_h: 'Gruplar', sign_in: 'Giriş yap', account_of: e => `Hesap: ${e}`,
-    tn_open: "Tevhîdnâme'yi aç", tn_back: "Kur'an'a dön", tn_part: (n, all) => `${n}. bölüm / ${all}`, tn_part_n: n => `${n}. bölüm`,
+    mode_quran: "Kur'an", tn_parts_h: 'Bölümler', tn_open: "Tevhîdnâme'yi aç", tn_back: "Kur'an'a dön", tn_part: (n, all) => `${n}. bölüm / ${all}`, tn_part_n: n => `${n}. bölüm`,
     tn_closing: 'Son dualar', tn_range: (a, b) => `${a}–${b}. bölümler`, tn_sub: n => `${n} bölüm`, tn_listen: r => `Dinle: ${r}`,
     tn_audio_note: 'Okuyan: Cemre FM. Kayıtlar önceki baskıya ait olduğu için 1 ile 101. bölümler arasını kapsar.',
     tn_source: 'Arapça metin: <a href="https://onlinekeyfiyet.wordpress.com/tevhidname/" target="_blank" rel="noopener">Online Keyfiyet</a>.',
@@ -1072,7 +1082,8 @@ function closeSide() { $('#side').classList.remove('open'); $('#scrim').hidden =
 function showTab(t) {
   tab = t;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  ({ surah: renderSurahs, juz: renderJuz, page: renderPages, sajda: renderSajda, saved: renderSaved, tn: renderTn })[t]();
+  if (mode === 'tn') { renderTn(); return; }
+  ({ surah: renderSurahs, juz: renderJuz, page: renderPages, sajda: renderSajda, saved: renderSaved })[t]();
 }
 function item(go, badge, title, sub, extra = '', cls = '') {
   return `<button class="it${cls}" data-go="${go}">${badge}<span>${title}<small>${sub}</small></span>${extra || '<span></span>'}</button>`;
@@ -1989,14 +2000,15 @@ async function openTn(n) {
   if (resume) n = tnLast.n;
   mode = 'tn'; put('qr.mode', 'tn');
   document.body.classList.add('tnmode');
+  modeUI();
   const el = n && document.getElementById('tn-' + n);
   if (el) {
-    el.scrollIntoView({ block: resume ? 'start' : 'center' });
+    el.scrollIntoView({ block: 'start' });
     if (!resume) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); }
   } else window.scrollTo(0, 0);
   tnScroll();
   if (resume && el && tnCur !== '1') toast(t('tn_continue', /^x/.test(tnCur) ? t('tn_closing') : tnCur));
-  if (tab === 'tn') renderTn();
+  renderTn();
 }
 // Back to the Quran, where you were
 function quranMode() {
@@ -2004,10 +2016,27 @@ function quranMode() {
   mode = 'quran'; put('qr.mode', 'quran');
   document.body.classList.remove('tnmode');
   if (quranStale) { quranStale = false; gen++; loaded = []; pagesEl.innerHTML = ''; }
+  modeUI();
   $('#tnFrame') && ($('#tnFrame').innerHTML = '');
   document.querySelectorAll('[data-tnau]').forEach(b => b.classList.remove('on'));
-  if (tab === 'tn') renderTn();
+  showTab(tab);
   return true;
+}
+function modeUI() {
+  document.querySelectorAll('.msw button').forEach(b => { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.msw [data-mode]');
+  if (!b || b.dataset.mode === mode) return;
+  if (b.dataset.mode === 'tn') openTn(); else backToQuran();
+});
+// The arrows move a block of 20 parts in the Tevhîdnâme
+function tnStep(d) {
+  const gs = [...$('#tn').querySelectorAll('.tng')], g = tnGroupEl();
+  let i = gs.indexOf(g);
+  if (d < 0 && g && g.getBoundingClientRect().top < 60) i += 1;   // first go back to the start of this block
+  const to = gs[Math.max(0, Math.min(gs.length - 1, i + d))];
+  if (d < 0 && i + d < 0) window.scrollTo(0, 0); else to?.scrollIntoView({ block: 'start' });
 }
 function backToQuran() {
   closeSide();
@@ -2029,7 +2058,7 @@ function tnScroll() {
   const n = vs[idx].dataset.n;
   $('#hS').textContent = 'Tevhîdnâme';
   $('#hM').textContent = /^x/.test(n) ? t('tn_closing') : t('tn_part', +n, tnData.items.length);
-  if (n !== tnCur && tab === 'tn') {
+  if (n !== tnCur) {
     panel.querySelector('.it.cur')?.classList.remove('cur');
     panel.querySelector(`[data-go="t:${n}"]`)?.classList.add('cur');
   }
@@ -2038,12 +2067,10 @@ function tnScroll() {
   tnSaveT = setTimeout(() => { tnLast = { n, t: Date.now() }; put('qr.tnLast', tnLast); }, 700);
 }
 async function renderTn() {
-  const inTn = mode === 'tn';
-  panel.innerHTML = `<div class="tnside"><button class="sbtn" id="tnGo">${esc(t(inTn ? 'tn_back' : 'tn_open'))}</button></div><div id="tnl"></div>`;
-  $('#tnGo').onclick = () => (mode === 'tn' ? backToQuran() : openTn());
+  panel.innerHTML = `<p class="tnlh">${esc(t('tn_parts_h'))}</p><div id="tnl"></div>`;
   let d;
   try { d = await tnLoad(); } catch (e) { $('#tnl').innerHTML = `<p class="empty">${esc(t('tn_fail'))}</p>`; return; }
-  if (tab !== 'tn' || !$('#tnl')) return;
+  if (mode !== 'tn' || !$('#tnl')) return;
   const snip = x => x.replace(/^اَللَّهُمَّ\s*/, '').split(/\s+/).slice(0, 3).join(' ');
   const cur = mode === 'tn' ? String(tnCur) : '';
   $('#tnl').innerHTML = d.items.map((x, i) => item(`t:${i + 1}`, `<span class="num">${i + 1}</span>`, esc(t('tn_part_n', i + 1)), '',
@@ -2209,8 +2236,8 @@ matchMedia('(min-width:1000px)').addEventListener('change', syncMenuBtn);
 document.body.classList.toggle('collapsed', !!get('qr.sideCollapsed', false));
 syncMenuBtn();
 $('#scrim').onclick = closeSide;
-$('#prevPg').onclick = () => goPage(curPage - 1);
-$('#nextPg').onclick = () => goPage(curPage + 1);
+$('#prevPg').onclick = () => (mode === 'tn' ? tnStep(-1) : goPage(curPage - 1));
+$('#nextPg').onclick = () => (mode === 'tn' ? tnStep(1) : goPage(curPage + 1));
 $('#loadPrev').onclick = () => addPage(Math.min(...loaded) - 1, 'start').catch(() => toast(t('load_fail')));
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeMenu(); closeSet(); closeSide(); }
