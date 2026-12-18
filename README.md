@@ -13,6 +13,7 @@ Live site: https://kurani-kerim.netlify.app
 - `netlify.toml` - tells Netlify to publish these files as they are (no build step)
 - `supabase-accounts.sql` - database setup for accounts, groups and bookmarks (already applied)
 - `supabase-setup.sql` - setup for the old code-based shared lists (no longer used by the app)
+- `tevhidname-ar.json` - Arabic text of the Tevhîdnâme (122 parts), from Online Keyfiyet
 - `privacy.html` - privacy page, linked from the Google sign-in screen
 
 ## Data sources

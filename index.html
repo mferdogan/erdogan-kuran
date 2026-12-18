@@ -157,6 +157,7 @@ mark{background:var(--hi);color:inherit;border-radius:3px}
     <button class="tab" data-t="page" data-i18n="tab_page">Pages</button>
     <button class="tab" data-t="sajda" data-i18n="tab_sajda">Sajdah</button>
     <button class="tab" data-t="saved" data-i18n="tab_saved">Saved</button>
+    <button class="tab" data-t="tn">Tevhîdnâme</button>
   </nav>
   <div id="panel"></div>
   <p class="credit" data-i18n-html="credit">Text and translations from <a href="https://alquran.cloud/" target="_blank" rel="noopener">AlQuran.cloud</a>. Recitations from <a href="https://islamic.network/" target="_blank" rel="noopener">Islamic Network</a>.</p>
@@ -208,6 +209,23 @@ main{padding:18px 16px 150px}
 .today .tr{margin:10px 0 0}
 .pgfoot{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px;margin:18px 0 8px}
 .pgfoot::before,.pgfoot::after{content:"";flex:1;height:1px;background:var(--line)}
+/* Tevhîdnâme: shown instead of the Quran pages while open */
+#tn{display:none}
+body.tnmode #tn{display:block}
+body.tnmode #today,body.tnmode #loadPrev,body.tnmode #status,body.tnmode #pages,body.tnmode #sentinel,body.tnmode #prevPg,body.tnmode #nextPg{display:none!important}
+.tnv{border-radius:8px;-webkit-box-decoration-break:clone;box-decoration-break:clone;scroll-margin-top:90px;transition:background .3s;padding:0 .08em}
+.tnv.flash{background:var(--hi)}
+.tnc{text-align:center;margin:8px 0}
+.tnstar{text-align:center;color:var(--gold);letter-spacing:.6em;margin:16px 0;font-size:14px}
+.tnaudio{background:var(--soft);border-radius:14px;padding:12px 14px;margin:14px 0}
+.tnaudio p{margin:0 0 10px;font-size:13px;color:var(--mute)}
+.tnaudio .sbtn{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.tnaudio .sbtn.on{background:var(--gold);color:#1c2a4a;border-color:var(--gold)}
+.tnaudio iframe{display:block;width:100%;height:120px;border:0;border-radius:10px;margin-top:10px}
+.tnsrc{font-size:12px;color:var(--mute);text-align:center;margin:26px 0 0}
+.tnsrc a{color:inherit}
+.tnside{padding:4px 12px 10px}
+.tnside .sbtn{width:100%}
 @media(max-width:600px){main{padding:12px 10px 150px}.trb{padding:12px 13px}}
 </style>
 <main id="main">
@@ -217,6 +235,7 @@ main{padding:18px 16px 150px}
     <div id="status"></div>
     <div id="pages"></div>
     <div id="sentinel"></div>
+    <div id="tn"></div>
   </div>
 </main>
 </div>
@@ -576,6 +595,11 @@ const L = {
     name_prompt: 'Add your name so people in your groups can see whose bookmarks are whose.', add_name: 'Add your name',
     ios_chrome_tip: 'In Chrome on iPhone or iPad: tap the Share button in the address bar, scroll down to Add to Home Screen, then tap Add.',
     account_h: 'Account', groups_h: 'Groups', sign_in: 'Sign in', account_of: e => `Account: ${e}`,
+    tn_open: 'Open Tevhîdnâme', tn_back: 'Back to the Quran', tn_part: (n, all) => `Part ${n} of ${all}`, tn_part_n: n => `Part ${n}`,
+    tn_closing: 'Closing prayers', tn_range: (a, b) => `Parts ${a} to ${b}`, tn_sub: n => `${n} parts`, tn_listen: r => `Listen: ${r}`,
+    tn_audio_note: 'Recited by Cemre FM. The recordings are of an earlier edition, so they cover parts 1 to 101.',
+    tn_source: 'Arabic text from <a href="https://onlinekeyfiyet.wordpress.com/tevhidname/" target="_blank" rel="noopener">Online Keyfiyet</a>.',
+    tn_fail: 'The Tevhîdnâme could not load. Check the connection and try again.', tn_continue: n => `Continuing from ${/^\d/.test(n) ? 'part ' + n : n}`,
     acct_intro: 'Sign in with Google to keep your bookmarks, last-read place and settings the same on every device, and to share bookmarks with groups.',
     signin_other: 'Button not working? Sign in another way',
     google_fail: 'Google sign-in could not load. Check the connection, or use the other way below.',
@@ -680,6 +704,11 @@ const L = {
     name_prompt: 'Gruplarınızdakiler yer imlerinin kime ait olduğunu görebilsin diye adınızı ekleyin.', add_name: 'Adınızı ekleyin',
     ios_chrome_tip: "iPhone ya da iPad'de Chrome'da: adres çubuğundaki Paylaş düğmesine dokunun, aşağı kaydırıp Ana Ekrana Ekle'yi seçin, sonra Ekle'ye dokunun.",
     account_h: 'Hesap', groups_h: 'Gruplar', sign_in: 'Giriş yap', account_of: e => `Hesap: ${e}`,
+    tn_open: "Tevhîdnâme'yi aç", tn_back: "Kur'an'a dön", tn_part: (n, all) => `${n}. bölüm / ${all}`, tn_part_n: n => `${n}. bölüm`,
+    tn_closing: 'Son dualar', tn_range: (a, b) => `${a}–${b}. bölümler`, tn_sub: n => `${n} bölüm`, tn_listen: r => `Dinle: ${r}`,
+    tn_audio_note: 'Okuyan: Cemre FM. Kayıtlar önceki baskıya ait olduğu için 1 ile 101. bölümler arasını kapsar.',
+    tn_source: 'Arapça metin: <a href="https://onlinekeyfiyet.wordpress.com/tevhidname/" target="_blank" rel="noopener">Online Keyfiyet</a>.',
+    tn_fail: 'Tevhîdnâme yüklenemedi. Bağlantıyı kontrol edip tekrar deneyin.', tn_continue: n => `${/^\d/.test(n) ? n + '. bölümden' : n + ' bölümünden'} devam ediliyor`,
     acct_intro: 'Yer imleriniz, kaldığınız yer ve ayarlarınız her cihazda aynı kalsın ve yer imlerini gruplarla paylaşabilin diye Google ile giriş yapın.',
     signin_other: 'Düğme çalışmıyor mu? Başka yolla giriş yapın',
     google_fail: 'Google girişi yüklenemedi. Bağlantıyı kontrol edin ya da aşağıdaki diğer yolu kullanın.',
@@ -742,7 +771,7 @@ const I = {
 };
 const get = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
 let quiet = false;   // true while applying settings that came from your account, so they are not sent straight back
-const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} if (!quiet && (k === 'qr.settings' || k === 'qr.last')) onLocalChange(k); };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} if (!quiet && (k === 'qr.settings' || k === 'qr.last' || k === 'qr.tnLast')) onLocalChange(k); };
 const arNum = n => n.toLocaleString('ar-EG', { useGrouping: false });
 // Lower-case, drop accents and Turkish letters (ç ğ ı ş ö ü â) so 'kehf', 'yasin' or 'Âl-i İmrân' all match
 const norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ı/g, 'i')
@@ -997,6 +1026,7 @@ function reveal(s, a, how) {
 }
 async function go(s, a, how) {
   closeSide();
+  quranMode();
   const p = pageOf(s, a);
   if (loaded.includes(p)) { reveal(s, a, how); return; }
   await openAt(p, s, a, how);
@@ -1004,6 +1034,7 @@ async function go(s, a, how) {
 function goPage(p) {
   if (p < 1 || p > 604) return;
   closeSide();
+  quranMode();
   const sec = pagesEl.querySelector(`.pg[data-p="${p}"]`);
   if (sec) sec.scrollIntoView({ block: 'start' }); else openAt(p);
 }
@@ -1012,6 +1043,7 @@ function goPage(p) {
 let ticking = false, saveT;
 addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; onScroll(); }); } }, { passive: true });
 function onScroll() {
+  if (mode === 'tn') { tnScroll(); return; }
   const vs = pagesEl.getElementsByClassName('v');
   if (!vs.length) return;
   // binary search for the first verse whose bottom is below the header
@@ -1040,7 +1072,7 @@ function closeSide() { $('#side').classList.remove('open'); $('#scrim').hidden =
 function showTab(t) {
   tab = t;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
-  ({ surah: renderSurahs, juz: renderJuz, page: renderPages, sajda: renderSajda, saved: renderSaved })[t]();
+  ({ surah: renderSurahs, juz: renderJuz, page: renderPages, sajda: renderSajda, saved: renderSaved, tn: renderTn })[t]();
 }
 function item(go, badge, title, sub, extra = '', cls = '') {
   return `<button class="it${cls}" data-go="${go}">${badge}<span>${title}<small>${sub}</small></span>${extra || '<span></span>'}</button>`;
@@ -1294,6 +1326,8 @@ const sliderOf = sec => PAGE_TIMES.length - 1 - nearestStep(sec);      // slider
 const secOfSlider = v => PAGE_TIMES[PAGE_TIMES.length - 1 - v];
 let autoOn = false, paused = false, raf = 0, lt = 0, acc = 0, lock = null, pgEl = null, pgNum = 0;
 function pagePxPerSec() {
+  // In the Tevhîdnâme a "page" is one block of 20 parts
+  if (mode === 'tn') { const g = tnGroupEl(); return (g ? g.offsetHeight : innerHeight) / (S.pageSec || 60); }
   if (pgNum !== curPage || !pgEl || !pgEl.isConnected) { pgEl = pagesEl.querySelector(`.pg[data-p="${curPage}"]`); pgNum = curPage; }
   const h = pgEl ? pgEl.offsetHeight : innerHeight;
   return h / (S.pageSec || 60);
@@ -1377,7 +1411,9 @@ function fillSettings() {
   fontHint();
 }
 let reloadT;
+let quranStale = false;   // settings changed while the Tevhîdnâme was open: redraw the Quran when going back
 function reloadHere() {
+  if (mode === 'tn') { quranStale = true; return; }
   clearTimeout(reloadT);
   reloadT = setTimeout(() => { if (cur) openAt(pageOf(cur.s, cur.a), cur.s, cur.a, 'quiet'); else openAt(curPage); }, 250);
 }
@@ -1640,7 +1676,8 @@ async function syncOnce(announce) {
     const d = pv.data?.data || {}, st = get('qr.settingsT', 0);
     if (d.st && d.st > st && d.s) applyRemoteSettings(d.s, d.st);
     if (d.last && d.last.s && (!last || d.last.t > last.t)) { last = d.last; quietPut('qr.last', last); if (tab === 'saved') renderSaved(); }
-    if (!pv.data || st > (d.st || 0) || (last && (!d.last || last.t > d.last.t))) await pushPrivate();
+    if (d.tn && d.tn.n && (!tnLast || d.tn.t > tnLast.t)) { tnLast = d.tn; quietPut('qr.tnLast', tnLast); }
+    if (!pv.data || st > (d.st || 0) || (last && (!d.last || last.t > d.last.t)) || (tnLast && (!d.tn || tnLast.t > d.tn.t))) await pushPrivate();
     await relisten();
     if (announce && rows.length) ping();
     syncedAt = Date.now();
@@ -1666,14 +1703,14 @@ async function pushPrivate() {
   if (!acct || !sb) return;
   const s = {};
   for (const k of SYNCED) s[k] = S[k];
-  try { await sb.from('kp_private').upsert({ user_id: acct.id, data: { s, st: get('qr.settingsT', 0), last }, updated_at: new Date().toISOString() }); } catch (e) {}
+  try { await sb.from('kp_private').upsert({ user_id: acct.id, data: { s, st: get('qr.settingsT', 0), last, tn: tnLast }, updated_at: new Date().toISOString() }); } catch (e) {}
 }
 // Called whenever settings or the last-read place are saved on this device
 function onLocalChange(k) {
   if (k === 'qr.settings') { try { localStorage.setItem('qr.settingsT', JSON.stringify(Date.now())); } catch (e) {} }
   if (!acct) return;
   clearTimeout(privT);
-  privT = setTimeout(pushPrivate, k === 'qr.last' ? 15000 : 1500);
+  privT = setTimeout(pushPrivate, k === 'qr.settings' ? 1500 : 15000);
 }
 // Live updates: a content-free nudge on your own channel and each group's channel makes the others fetch
 async function relisten() {
@@ -1906,9 +1943,126 @@ function onLangChange() {
   if (autoOn) setPaused(paused);
   showTab(tab === 'search' ? 'surah' : tab);
   if ($('#today').innerHTML) verseOfDay();
+  if (tnData && $('#tn').innerHTML) { const n = tnCur; $('#tn').innerHTML = tnHTML(tnData); if (mode === 'tn' && n) document.getElementById('tn-' + n)?.scrollIntoView({ block: 'start' }); }
   onScroll();
   reloadHere();
 }
+
+// ============ TEVHÎDNÂME ============
+// The Arabic text (tevhidname-ar.json) is loaded only when the section is first opened.
+let mode = 'quran', tnData = null, tnCur = 0, tnLast = get('qr.tnLast', null), tnSaveT, tnG = null;
+const TN_AUDIO = [['311479225', '1–51'], ['311479409', '52–101']];
+async function tnLoad() {
+  if (tnData) return tnData;
+  const r = await fetch('tevhidname-ar.json');
+  if (!r.ok) throw new Error('load');
+  return (tnData = await r.json());
+}
+function tnHTML(d) {
+  const span = (id, n, x) => `<span class="tnv" id="tn-${id}" data-n="${id}">${esc(x)} <span class="end">${arNum(n)}</span></span>`;
+  let h = `<header class="sh"><div class="shn" lang="ar">${esc(d.title)}</div><div class="she">Tevhîdnâme</div><div class="shm">${esc(t('tn_sub', d.items.length))}</div></header>`;
+  h += `<div class="tnaudio"><p>${esc(t('tn_audio_note'))}</p><div class="sbtns">`
+    + TN_AUDIO.map(([id, r]) => `<button class="sbtn alt" data-tnau="${id}">${esc(t('tn_listen', r))}</button>`).join('') + '</div><div id="tnFrame"></div></div>';
+  h += `<p class="bism" lang="ar">${esc(d.intro[0])}</p>`;
+  h += d.intro.slice(1).map(x => `<p class="ar tnc" lang="ar">${esc(x)}</p>`).join('');
+  h += '<div class="tnstar">✻ ✻ ✻</div>';
+  for (let g = 0; g < d.items.length; g += 20) {
+    const end = Math.min(g + 20, d.items.length);
+    h += `<section class="tng"><p class="ar flow" lang="ar">${d.items.slice(g, end).map((x, i) => span(g + i + 1, g + i + 1, x)).join(' ')}</p>`
+      + `<div class="pgfoot">${esc(t('tn_range', g + 1, end))}</div></section>`;
+  }
+  h += '<div class="tnstar">✻ ✻ ✻</div>';
+  h += `<section class="tng"><p class="ar flow" lang="ar">${d.extra.map((x, i) => span('x' + (i + 1), i + 1, x)).join(' ')}</p></section>`;
+  const amin = /آمين/.test(d.closing[d.closing.length - 1]) ? d.closing[d.closing.length - 1] : '';
+  const cl = amin ? d.closing.slice(0, -1) : d.closing;
+  h += '<div class="tnstar">✻</div>' + cl.map(x => `<p class="ar tnc" lang="ar">${esc(x)}</p>`).join('<div class="tnstar">✻</div>');
+  if (amin) h += `<p class="ar tnc" lang="ar">${esc(amin)}</p>`;
+  return h + `<p class="tnsrc">${t('tn_source')}</p>`;
+}
+// Open the Tevhîdnâme, at a part ("12", "x2") or where you left off
+async function openTn(n) {
+  closeSide();
+  let d;
+  try { d = await tnLoad(); } catch (e) { toast(t('tn_fail')); return; }
+  if (!$('#tn').innerHTML) $('#tn').innerHTML = tnHTML(d);
+  const resume = !n && tnLast && tnLast.n;
+  if (resume) n = tnLast.n;
+  mode = 'tn'; put('qr.mode', 'tn');
+  document.body.classList.add('tnmode');
+  const el = n && document.getElementById('tn-' + n);
+  if (el) {
+    el.scrollIntoView({ block: resume ? 'start' : 'center' });
+    if (!resume) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); }
+  } else window.scrollTo(0, 0);
+  tnScroll();
+  if (resume && el && tnCur !== '1') toast(t('tn_continue', /^x/.test(tnCur) ? t('tn_closing') : tnCur));
+  if (tab === 'tn') renderTn();
+}
+// Back to the Quran, where you were
+function quranMode() {
+  if (mode !== 'tn') return false;
+  mode = 'quran'; put('qr.mode', 'quran');
+  document.body.classList.remove('tnmode');
+  if (quranStale) { quranStale = false; gen++; loaded = []; pagesEl.innerHTML = ''; }
+  $('#tnFrame') && ($('#tnFrame').innerHTML = '');
+  document.querySelectorAll('[data-tnau]').forEach(b => b.classList.remove('on'));
+  if (tab === 'tn') renderTn();
+  return true;
+}
+function backToQuran() {
+  closeSide();
+  quranMode();
+  const at = cur || last;
+  if (at && document.getElementById(`v-${at.s}-${at.a}`)) { reveal(at.s, at.a, 'quiet'); onScroll(); }
+  else if (at && at.s) openAt(pageOf(at.s, at.a), at.s, at.a, 'quiet');
+  else openAt(1);
+}
+function tnGroupEl() {
+  const el = tnCur && document.getElementById('tn-' + tnCur);
+  return el ? el.closest('.tng') : $('#tn .tng');
+}
+function tnScroll() {
+  const vs = $('#tn').getElementsByClassName('tnv');
+  if (!vs.length) return;
+  let lo = 0, hi = vs.length - 1, idx = hi;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (vs[mid].getBoundingClientRect().bottom > 90) { idx = mid; hi = mid - 1; } else lo = mid + 1; }
+  const n = vs[idx].dataset.n;
+  $('#hS').textContent = 'Tevhîdnâme';
+  $('#hM').textContent = /^x/.test(n) ? t('tn_closing') : t('tn_part', +n, tnData.items.length);
+  if (n !== tnCur && tab === 'tn') {
+    panel.querySelector('.it.cur')?.classList.remove('cur');
+    panel.querySelector(`[data-go="t:${n}"]`)?.classList.add('cur');
+  }
+  tnCur = n;
+  clearTimeout(tnSaveT);
+  tnSaveT = setTimeout(() => { tnLast = { n, t: Date.now() }; put('qr.tnLast', tnLast); }, 700);
+}
+async function renderTn() {
+  const inTn = mode === 'tn';
+  panel.innerHTML = `<div class="tnside"><button class="sbtn" id="tnGo">${esc(t(inTn ? 'tn_back' : 'tn_open'))}</button></div><div id="tnl"></div>`;
+  $('#tnGo').onclick = () => (mode === 'tn' ? backToQuran() : openTn());
+  let d;
+  try { d = await tnLoad(); } catch (e) { $('#tnl').innerHTML = `<p class="empty">${esc(t('tn_fail'))}</p>`; return; }
+  if (tab !== 'tn' || !$('#tnl')) return;
+  const snip = x => x.replace(/^اَللَّهُمَّ\s*/, '').split(/\s+/).slice(0, 3).join(' ');
+  const cur = mode === 'tn' ? String(tnCur) : '';
+  $('#tnl').innerHTML = d.items.map((x, i) => item(`t:${i + 1}`, `<span class="num">${i + 1}</span>`, esc(t('tn_part_n', i + 1)), '',
+      `<span class="an" lang="ar">${esc(snip(x))}</span>`, cur === String(i + 1) ? ' cur' : '')).join('')
+    + item('t:x1', '<span class="num">✻</span>', esc(t('tn_closing')), '', `<span class="an" lang="ar">${esc(snip(d.extra[0]))}</span>`, /^x/.test(cur) ? ' cur' : '');
+}
+// The recordings play inside a SoundCloud player that loads only when you ask for it
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-tnau]');
+  if (!b) return;
+  const on = b.classList.contains('on');
+  document.querySelectorAll('[data-tnau]').forEach(x => x.classList.remove('on'));
+  if (on) { $('#tnFrame').innerHTML = ''; return; }
+  b.classList.add('on');
+  if (now) au.pause();
+  $('#tnFrame').innerHTML = `<iframe title="Tevhîdnâme" allow="autoplay" src="https://w.soundcloud.com/player/?url=${encodeURIComponent('https://api.soundcloud.com/tracks/' + b.dataset.tnau)}&color=%23c99a2e&auto_play=true&visual=false&show_comments=false&show_reposts=false&show_teaser=false&hide_related=true"></iframe>`;
+});
+const tnHash = () => { const m = location.hash.match(/^#(?:tevhidname|tn-?(\d{1,3}|x\d))$/i); return m ? (m[1] || '') : null; };
+addEventListener('hashchange', () => { const n = tnHash(); if (n !== null) openTn(n || '1'); });
 
 // ============ CLICKS AND KEYS ============
 document.addEventListener('click', e => {
@@ -1918,6 +2072,7 @@ document.addEventListener('click', e => {
     if (k === 's') go(+x, 1, 'surah');
     else if (k === 'v') go(+x, +y);
     else if (k === 'p') goPage(+x);
+    else if (k === 't') openTn(x);
     return;
   }
   const rm = e.target.closest('[data-rm]');
@@ -2088,6 +2243,9 @@ document.addEventListener('keydown', e => {
   else if (last && last.p) { await openAt(last.p, last.s, last.a, 'quiet'); toast(t('continuing', `${sName(last.s)} ${last.s}:${last.a}`)); }
   else await openAt(1);
   verseOfDay();
+  const tnh = joining ? null : tnHash();
+  if (tnh !== null) openTn(tnh || '1');
+  else if (!h && get('qr.mode', 'quran') === 'tn') openTn();
   renderAvatar();
   if (syncReady()) { if (acct) fullSync(true); finishRedirect(); }
 })();
