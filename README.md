@@ -14,6 +14,7 @@ Live site: https://kurani-kerim.netlify.app
 - `supabase-accounts.sql` - database setup for accounts, groups and bookmarks (already applied)
 - `supabase-setup.sql` - setup for the old code-based shared lists (no longer used by the app)
 - `tevhidname-ar.json` - Arabic text of the Tevhîdnâme (122 parts), from Online Keyfiyet
+- `UthmanicHafs1Ver18.ttf` - KFGQPC HAFS Uthmanic Script by the King Fahd Glorious Quran Printing Complex, unmodified; its licence (in the font file) allows free use and distribution but no changes or sale
 - `privacy.html` - privacy page, linked from the Google sign-in screen
 
 ## Data sources

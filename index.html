@@ -14,6 +14,13 @@
 <meta name="description" content="A clean Quran reader with translations, transliteration, recitation audio, search, bookmarks and auto-scroll.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+/* KFGQPC HAFS Uthmanic Script (King Fahd Glorious Quran Printing Complex), the Uthmani font Quran.com uses.
+   Served unmodified, as its licence (inside the font file) allows: free to use, copy and distribute, not to change or sell. */
+@font-face{font-family:'KFGQPC Hafs';src:local('KFGQPC HAFS Uthmanic Script'),url('UthmanicHafs1Ver18.ttf') format('truetype');font-display:swap}
+
+.arfb{font-family:'Amiri Quran',serif}
+</style>
 <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri&family=Scheherazade+New:wght@400;700&family=Noto+Naskh+Arabic:wght@400;600&family=Lateef:wght@400;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!--
   Quran Reader
@@ -498,6 +505,7 @@ const HEADS = [
 
 const FONTS = [
   ["'Amiri Quran'", 'Amiri Quran'],
+  ["'KFGQPC Hafs', 'Amiri Quran'", 'Uthmani Hafs (King Fahd Complex)'],
   ["'Scheherazade New'", 'Scheherazade New'],
   ["'Noto Naskh Arabic'", 'Noto Naskh Arabic'],
   ["'Lateef'", 'Lateef'],
@@ -507,6 +515,13 @@ const FONTS = [
 ];
 const DEVICE_FONTS = { "'Emine', 'Amiri Quran'": ['Emine', 'Kur’an-ı Kerim Abay.ttf'], "'Shaikh Hamdullah Mushaf', 'Amiri Quran'": ['Shaikh Hamdullah Mushaf', 'Kur’an-ı Kerim Hamdullah.ttf'] };
 // Is a font installed on this device? Text drawn with it is a different width than with the fallback.
+// The King Fahd Complex font draws the small circle over silent letters as U+06E0 rather than U+06DF,
+// and has no proper shape for two marks used once each (U+06E3 in 52:37, U+06EB in 12:11): those two words use Amiri Quran.
+const isHafs = () => /KFGQPC Hafs/.test(S.font);
+function arHTML(x) {
+  if (!isHafs()) return esc(x);
+  return String(x).replace(/\u06DF/g, '\u06E0').split(' ').map(w => (/[\u06E3\u06EB]/.test(w) ? `<span class="arfb">${esc(w)}</span>` : esc(w))).join(' ');
+}
 function hasFont(name) {
   try {
     const c = document.createElement('canvas').getContext('2d'), txt = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
@@ -936,7 +951,7 @@ function state(v) {
 }
 // One verse inside the flowing Arabic text. The no-break space keeps the end marker with its last word.
 function arSpan(v) {
-  return `<span class="v${state(v)}"${markAttrs(v)} id="v-${v.s}-${v.a}" data-n="${v.n}" data-s="${v.s}" data-a="${v.a}" tabindex="0" role="button" aria-label="${esc(t('verse_aria', v.s + ':' + v.a))}">${esc(v.ar)}&nbsp;<span class="end">${arNum(v.a)}</span></span>`;
+  return `<span class="v${state(v)}"${markAttrs(v)} id="v-${v.s}-${v.a}" data-n="${v.n}" data-s="${v.s}" data-a="${v.a}" tabindex="0" role="button" aria-label="${esc(t('verse_aria', v.s + ':' + v.a))}">${arHTML(v.ar)}&nbsp;<span class="end">${arNum(v.a)}</span></span>`;
 }
 const tvSpan = (v, text) => `<span class="tv${state(v)}"${markAttrs(v)} data-k="${v.s}-${v.a}"><sup>${v.a}</sup>${esc(text)}</span>`;
 function pageHTML(n, ayahs) {
@@ -1437,7 +1452,7 @@ $('#set').addEventListener('input', e => {
   applyLook();
   $('#sTrans').disabled = !S.showTr;
   if (k === 'trans' || k === 'showTr' || k === 'translit') reloadHere();
-  if (k === 'font') fontHint();
+  if (k === 'font') { fontHint(); reloadHere(); if ($('#today').innerHTML) verseOfDay(); }
   if (k === 'lang') onLangChange();
   if (k === 'reciter' && now) { const v = document.getElementById(`v-${now.s}-${now.a}`); if (v) play(v); }
 });
@@ -1926,7 +1941,7 @@ async function verseOfDay() {
     const [A, T] = await json(`${API}/ayah/${n}/editions/quran-uthmani,${ed}`);
     const s = A.surah.number, a = A.numberInSurah;
     $('#today').innerHTML = `<div class="today"><div class="th"><h2>${esc(t('votd'))}</h2><button class="ib" id="tX" aria-label="${esc(t('hide_today'))}">${I.x}</button></div>
-      <p class="ar" lang="ar">${esc(cleanArabic(A))} <span class="end">${arNum(a)}</span></p>
+      <p class="ar" lang="ar">${arHTML(cleanArabic(A))} <span class="end">${arNum(a)}</span></p>
       <p class="tr">${esc(T.text)}</p>
       <button class="more" data-go="v:${s}:${a}">${esc(t('in_context', `${sName(s)} ${s}:${a}`))}</button></div>`;
     $('#tX').onclick = () => { put('qr.todayHidden', key); $('#today').innerHTML = ''; };
