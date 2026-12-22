@@ -518,9 +518,15 @@ const DEVICE_FONTS = { "'Emine', 'Amiri Quran'": ['Emine', 'Kur’an-ı Kerim Ab
 // The King Fahd Complex font draws the small circle over silent letters as U+06E0 rather than U+06DF,
 // and has no proper shape for two marks used once each (U+06E3 in 52:37, U+06EB in 12:11): those two words use Amiri Quran.
 const isHafs = () => /KFGQPC Hafs/.test(S.font);
+// In the mushaf a small ya inside a word (Ibrahim in al-Baqarah, an-nabiyyin, yuhyi...) sits raised on a short stroke.
+// The text has it as U+06E6 on the line; Quran.com's King Fahd text uses tatweel + U+06E7, which prints like the mushaf.
+const JOINS = 'بتثجحخسشصضطظعغفقكلمنهيئـ';
+const smallYeh = x => (x.includes('\u06E6') ? x.replace(/([\u0626-\u064A\u0640])(\p{Mn}*)\u06E6(\p{Mn}*)(?=[\u0621-\u064A\u0671])/gu,
+  (m, l, a, b) => (JOINS.includes(l) ? l + a + '\u0640' + b + '\u06E7' : m)) : x);
 function arHTML(x) {
+  x = smallYeh(String(x));
   if (!isHafs()) return esc(x);
-  return String(x).replace(/\u06DF/g, '\u06E0').split(' ').map(w => (/[\u06E3\u06EB]/.test(w) ? `<span class="arfb">${esc(w)}</span>` : esc(w))).join(' ');
+  return x.replace(/\u06DF/g, '\u06E0').split(' ').map(w => (/[\u06E3\u06EB]/.test(w) ? `<span class="arfb">${esc(w)}</span>` : esc(w))).join(' ');
 }
 function hasFont(name) {
   try {
